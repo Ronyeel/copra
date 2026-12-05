@@ -14,6 +14,7 @@ from services.data_service import (
     DatasetMetadata,
     auto_detect_column,
     commit_imported_dataset,
+    detect_and_unpivot_wide_year_matrix,
     inspect_uploaded_file,
     parse_uploaded_file,
     validate_agricultural_import,
@@ -45,34 +46,49 @@ def render_data_import_section() -> None:
 
         selected_sheet: Optional[str] = None
         if sheets:
-            selected_sheet = st.selectbox("Select Excel worksheet", options=sheets, key="agri_import_sheet")
+            default_idx = 0
+            for idx_s, sname in enumerate(sheets):
+                if "record" in sname.lower() or "data" in sname.lower():
+                    default_idx = idx_s
+                    break
+            selected_sheet = st.selectbox("Select Excel worksheet", options=sheets, index=default_idx, key="agri_import_sheet")
 
         df, read_err = parse_uploaded_file(file_bytes, uploaded.name, sheet_name=selected_sheet)
         if read_err or df is None:
             st.error(f"Could not read file: {read_err}")
             return
 
+        # Automatically reshape wide Municipality × Year matrices (e.g. 2016..2025 columns) into long format
+        unpivoted_df, was_wide = detect_and_unpivot_wide_year_matrix(df)
+        if was_wide:
+            st.info(
+                "Detected a wide **Municipality × Year** matrix worksheet. "
+                "Automatically reshaped into long format (`Municipality`, `Year`, `Value`) while preserving all blank cells as missing."
+            )
+            df = unpivoted_df
+
         # Step 3: Preview raw uploaded records
         st.markdown("**1. Preview of Uploaded Records**")
         st.caption(f"File: `{uploaded.name}` · {len(df):,} rows × {len(df.columns)} columns")
         st.dataframe(df.head(10), width="stretch", hide_index=True)
 
-        # Step 4-5: Column Mapping
+        # Step 4-5: Column Mapping (keyed per file+sheet so switching sheets re-detects columns cleanly)
         st.markdown("**2. Map Dataset Columns**")
         cols = list(df.columns)
         opt_cols = ["(Not in file)"] + cols
+        sig = f"{uploaded.name}_{selected_sheet or 'csv'}_{len(cols)}"
 
         def _pick(label: str, candidates: tuple[str, ...], key: str) -> Optional[str]:
             guess = auto_detect_column(cols, candidates)
             idx = opt_cols.index(guess) if guess in opt_cols else 0
-            choice = st.selectbox(label, options=opt_cols, index=idx, key=key)
+            choice = st.selectbox(label, options=opt_cols, index=idx, key=f"{key}_{sig}")
             return None if choice == "(Not in file)" else choice
 
         m1, m2, m3 = st.columns(3)
         with m1:
             muni_col = _pick("Municipality (name or PSGC)", ("municipality", "muni", "lgu", "psgc", "location"), "map_muni")
             year_col = _pick("Year / Observation Period", ("year", "yr", "date", "period"), "map_year")
-            price_col = _pick("Copra Price (PHP/kg)", ("copra_price", "price", "farmgate", "php"), "map_price")
+            price_col = _pick("Copra Price (PHP/kg)", ("copra_price", "price", "farmgate", "php", "value"), "map_price")
             yield_col = _pick("Copra Yield (kg/cycle)", ("yield", "copra_yield", "kg", "harvest"), "map_yield")
         with m2:
             labor_col = _pick("Labor Cost (PHP)", ("labor", "labour"), "map_labor")

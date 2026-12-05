@@ -70,6 +70,32 @@ def inspect_uploaded_file(file_bytes: bytes, filename: str) -> Tuple[List[str], 
         return [], str(exc)
 
 
+def detect_and_unpivot_wide_year_matrix(df: pd.DataFrame) -> Tuple[pd.DataFrame, bool]:
+    """If `df` is a wide Municipality × Year matrix (e.g. Municipality, 2016..2025),
+    unpivot it into long format (`Municipality`, `Year`, `Value`) while preserving blanks as NaN.
+    Returns `(resulting_df, was_unpivoted)`.
+    """
+    cols = [str(c).strip() for c in df.columns]
+    year_cols = [c for c in cols if c.isdigit() and 1990 <= int(c) <= 2100]
+    if len(year_cols) < 2:
+        return df, False
+
+    muni_col = auto_detect_column(cols, ("municipality", "muni", "lgu", "psgc", "location"))
+    if not muni_col:
+        return df, False
+
+    work = df.copy()
+    work.columns = cols
+    melted = work.melt(
+        id_vars=[muni_col],
+        value_vars=year_cols,
+        var_name="Year",
+        value_name="Value",
+    )
+    melted["Year"] = pd.to_numeric(melted["Year"], errors="coerce").astype("Int64")
+    return melted, True
+
+
 def parse_uploaded_file(
     file_bytes: bytes,
     filename: str,

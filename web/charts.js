@@ -13,13 +13,15 @@
     primary: "#245B35",
     darkGreen: "#174526",
     positive: "#4F8060",
+    lightGreenFill: "rgba(79, 128, 96, 0.20)",
+    meanOrange: "#D97724",
     negative: "#C56B62",
     gold: "#D6A83C",
     goldText: "#8F6610",
-    text: "#303630",
-    muted: "#5E645E",
-    grid: "#E9E6DE",
-    border: "#D8D3C8",
+    text: "#2B302C",
+    muted: "#5A605B",
+    grid: "#ECE9E2",
+    border: "#CFCBC0",
     bg: "#FFFFFF",
     fontFamily: '"Segoe UI", system-ui, -apple-system, sans-serif',
   };
@@ -36,7 +38,9 @@
     ],
     toImageButtonOptions: {
       format: "png",
-      scale: 2,
+      width: 760,
+      height: 470,
+      scale: 3,
       filename: "copra_risk_chart",
     },
   };
@@ -274,9 +278,13 @@
     return layout;
   }
 
+  let PLOT_REVISION = 1;
+
   function plotChart(divId, traces, layout, configOverrides = {}) {
     const el = document.getElementById(divId);
     if (!el) return;
+    PLOT_REVISION += 1;
+    layout.datarevision = PLOT_REVISION;
     const cfg = Object.assign({}, PLOT_CONFIG, configOverrides);
     CHART_REGISTRY.set(divId, { traces, layout, cfg });
     Plotly.react(divId, traces, layout, cfg);
@@ -312,8 +320,8 @@
   // 5. Individual Standardized Chart Renderers
   // ------------------------------------------------------------------
 
-  /** A. Net Income Probability Distribution (Histogram + Smooth Gaussian KDE) */
-  function renderNetIncomeDistribution(divId, data, height = 375) {
+  /** A. Net Income Probability Distribution (Publication-Ready Histogram + KDE + Zero-Overlap Reference Lines) */
+  function renderNetIncomeDistribution(divId, data, height = 395) {
     const h = data.charts.histogram;
     const s = data.stats;
     const lossX = [], lossY = [], posX = [], posY = [];
@@ -327,34 +335,36 @@
       }
     });
 
+    const topY = (h.max_density && h.max_density > 0) ? h.max_density * 1.14 : 1;
     const traces = [];
-    if (lossX.length) {
-      traces.push({
-        type: "bar",
-        x: lossX,
-        y: lossY,
-        width: h.width,
-        name: `Loss Region (${fmtPct(s.prob_loss)})`,
-        marker: { color: CHART_THEME.negative, opacity: 0.48, line: { width: 0 } },
-        hovertemplate: configureHoverTemplate([
-          "Net Income: ₱%{x:,.2f}",
-          "Probability Density: %{y:.2e}",
-          "Region: Financial Loss (NI < 0)",
-        ]),
-      });
-    }
+
     if (posX.length) {
       traces.push({
         type: "bar",
         x: posX,
         y: posY,
         width: h.width,
-        name: `Positive Region (${fmtPct(s.prob_positive + s.prob_breakeven)})`,
-        marker: { color: CHART_THEME.primary, opacity: 0.34, line: { width: 0 } },
+        name: `Positive (${fmtPct(s.prob_positive + s.prob_breakeven)})`,
+        marker: { color: CHART_THEME.positive, opacity: 0.42, line: { width: 0 } },
         hovertemplate: configureHoverTemplate([
           "Net Income: ₱%{x:,.2f}",
           "Probability Density: %{y:.2e}",
-          "Region: Positive / Break-Even",
+          "Outcome: Positive / Break-Even",
+        ]),
+      });
+    }
+    if (lossX.length) {
+      traces.push({
+        type: "bar",
+        x: lossX,
+        y: lossY,
+        width: h.width,
+        name: `Loss (${fmtPct(s.prob_loss)})`,
+        marker: { color: CHART_THEME.negative, opacity: 0.56, line: { width: 0 } },
+        hovertemplate: configureHoverTemplate([
+          "Net Income: ₱%{x:,.2f}",
+          "Probability Density: %{y:.2e}",
+          "Outcome: Financial Loss (NI < ₱0)",
         ]),
       });
     }
@@ -364,10 +374,8 @@
         mode: "lines",
         x: h.kde_x,
         y: h.kde_y,
-        name: "Gaussian KDE (Visual Density)",
+        name: "Density (KDE)",
         line: { color: CHART_THEME.darkGreen, width: 2.5, shape: "spline", smoothing: 0.6 },
-        fill: "tozeroy",
-        fillcolor: "rgba(36, 91, 53, 0.05)",
         hovertemplate: configureHoverTemplate([
           "Net Income: ₱%{x:,.2f}",
           "KDE Density: %{y:.2e}",
@@ -375,74 +383,74 @@
       });
     }
 
+    // Publication-grade reference lines as legend-linked traces (never overlap on any dataset!)
+    const refLines = [
+      {
+        x: s.mean,
+        name: `Mean (${fmtPHP(s.mean, 0)})`,
+        line: { color: CHART_THEME.meanOrange, width: 2.1, dash: "solid" },
+      },
+      {
+        x: s.median,
+        name: `Median (${fmtPHP(s.median, 0)})`,
+        line: { color: CHART_THEME.primary, width: 1.8, dash: "dot" },
+      },
+      {
+        x: s.p05,
+        name: `5% VaR (${fmtPHP(s.p05, 0)})`,
+        line: { color: CHART_THEME.negative, width: 1.5, dash: "dashdot" },
+      },
+      {
+        x: 0,
+        name: "Break-Even (₱0)",
+        line: { color: CHART_THEME.text, width: 1.4, dash: "dash" },
+      },
+    ];
+
+    refLines.forEach((rl) => {
+      if (rl.x === null || rl.x === undefined || Number.isNaN(rl.x)) return;
+      traces.push({
+        type: "scatter",
+        mode: "lines",
+        x: [rl.x, rl.x],
+        y: [0, topY],
+        name: rl.name,
+        line: rl.line,
+        hovertemplate: `${rl.name}<extra></extra>`,
+      });
+    });
+
     const layout = configureChartLayout({
       title: "Net Income Probability Distribution",
-      xTitle: "Net Income (PHP / cycle)",
+      xTitle: "Net Income (PHP / Cycle)",
       yTitle: "Probability Density",
       height,
       xFormat: "php",
       showLegend: true,
+      showXGrid: true,
+      showYGrid: true,
+      margin: { l: 74, r: 22, t: 92, b: 54 },
     });
     layout.bargap = 0.04;
     layout.yaxis.tickformat = ".1e";
     layout.yaxis.nticks = 5;
-    if (h.max_density && h.max_density > 0) {
-      layout.yaxis.range = [0, h.max_density * 1.22];
-    }
-
-    addZeroReferenceLine(layout, "x", "Break-Even (₱0)");
-    layout.shapes.push(
-      {
-        type: "line",
-        x0: s.mean,
-        x1: s.mean,
-        y0: 0,
-        y1: 1,
-        yref: "paper",
-        line: { color: CHART_THEME.gold, width: 2 },
-      },
-      {
-        type: "line",
-        x0: s.median,
-        x1: s.median,
-        y0: 0,
-        y1: 1,
-        yref: "paper",
-        line: { color: CHART_THEME.positive, width: 1.6, dash: "dot" },
-      }
-    );
-
-    const meanRight = s.mean >= s.median;
-    layout.annotations.push(
-      {
-        x: s.mean,
-        y: 0.98,
-        yref: "paper",
-        text: `Mean: ${fmtPHP(s.mean, 0)}`,
-        showarrow: false,
-        xanchor: meanRight ? "left" : "right",
-        xshift: meanRight ? 6 : -6,
-        bgcolor: "rgba(255,255,255,0.92)",
-        font: { size: 10.5, color: CHART_THEME.goldText },
-      },
-      {
-        x: s.median,
-        y: 0.88,
-        yref: "paper",
-        text: `Median: ${fmtPHP(s.median, 0)}`,
-        showarrow: false,
-        xanchor: meanRight ? "right" : "left",
-        xshift: meanRight ? -6 : 6,
-        bgcolor: "rgba(255,255,255,0.92)",
-        font: { size: 10, color: CHART_THEME.positive },
-      }
-    );
+    layout.yaxis.range = [0, topY];
+    layout.legend = {
+      orientation: "h",
+      y: 1.04,
+      yanchor: "bottom",
+      x: 0,
+      xanchor: "left",
+      font: { size: 10.5, color: CHART_THEME.text },
+      bgcolor: "rgba(255,255,255,0)",
+      tracegroupgap: 6,
+    };
 
     plotChart(divId, traces, layout);
   }
 
-  /** Running Mean Trace (Simulation Convergence Preview) */
-  function renderRunningMeanTrace(divId, data, height = 350) {
+  /** Running Mean Trace (Dark Green Line + Subtle Light-Green 95% CI Band) */
+  function renderRunningMeanTrace(divId, data, height = 395) {
     const rm = data.charts.running_mean;
     const custom = rm.x.map((_, i) => [rm.lower[i], rm.upper[i]]);
     const traces = [
@@ -450,10 +458,10 @@
         type: "scatter",
         mode: "lines",
         fill: "toself",
-        fillcolor: "rgba(214, 168, 60, 0.22)",
+        fillcolor: CHART_THEME.lightGreenFill,
         line: { color: "transparent" },
         hoverinfo: "skip",
-        name: "95% MCSE Band",
+        name: "95% Confidence Interval",
         x: [...rm.x, ...rm.x.slice().reverse()],
         y: [...rm.upper, ...rm.lower.slice().reverse()],
       },
@@ -464,9 +472,9 @@
         y: rm.mean,
         customdata: custom,
         name: "Running Mean",
-        line: { color: CHART_THEME.primary, width: 2.2 },
+        line: { color: CHART_THEME.darkGreen, width: 2.3 },
         hovertemplate: configureHoverTemplate([
-          "Iteration: %{x:,}",
+          "Iterations (N): %{x:,}",
           "Running Mean: ₱%{y:,.2f}",
           "95% CI: ₱%{customdata[0]:,.2f} to ₱%{customdata[1]:,.2f}",
         ]),
@@ -474,13 +482,26 @@
     ];
     const layout = configureChartLayout({
       title: "Monte Carlo Running Mean Trace",
-      xTitle: "Iteration (N)",
+      xTitle: "Iterations (N)",
       yTitle: "Mean Net Income (PHP)",
       height,
       yFormat: "php",
       showLegend: true,
+      showXGrid: true,
+      showYGrid: true,
+      margin: { l: 78, r: 22, t: 78, b: 54 },
     });
     layout.xaxis.tickformat = ",";
+    layout.yaxis.nticks = 6;
+    layout.legend = {
+      orientation: "h",
+      y: 1.04,
+      yanchor: "bottom",
+      x: 0,
+      xanchor: "left",
+      font: { size: 10.5, color: CHART_THEME.text },
+      bgcolor: "rgba(255,255,255,0)",
+    };
     plotChart(divId, traces, layout);
   }
 
@@ -548,7 +569,13 @@
     layout.yaxis.dtick = 20;
     addZeroReferenceLine(layout, "x", null);
 
-    plotChart(divId, traces, layout);
+    const el = document.getElementById(divId);
+    if (!el) return;
+    PLOT_REVISION += 1;
+    layout.datarevision = PLOT_REVISION;
+    const cfg = Object.assign({}, PLOT_CONFIG);
+    CHART_REGISTRY.set(divId, { traces, layout, cfg });
+    Plotly.newPlot(divId, traces, layout, cfg);
   }
 
   /** Risk Quantiles Bar Chart */
@@ -589,7 +616,13 @@
     layout.yaxis.range = [minV < 0 ? minV - pad : 0, maxV + pad];
     addZeroReferenceLine(layout, "y", null);
 
-    plotChart(divId, traces, layout);
+    const el = document.getElementById(divId);
+    if (!el) return;
+    PLOT_REVISION += 1;
+    layout.datarevision = PLOT_REVISION;
+    const cfg = Object.assign({}, PLOT_CONFIG);
+    CHART_REGISTRY.set(divId, { traces, layout, cfg });
+    Plotly.newPlot(divId, traces, layout, cfg);
   }
 
   /** C, D, E. Input Distributions (Yield, Farmgate Price, Production Cost) */
@@ -679,7 +712,13 @@
       line: { color: CHART_THEME.gold, width: 1.7, dash: "solid" },
     });
 
-    plotChart(divId, traces, layout);
+    const el = document.getElementById(divId);
+    if (!el) return;
+    PLOT_REVISION += 1;
+    layout.datarevision = PLOT_REVISION;
+    const cfg = Object.assign({}, PLOT_CONFIG);
+    CHART_REGISTRY.set(divId, { traces, layout, cfg });
+    Plotly.newPlot(divId, traces, layout, cfg);
   }
 
   /** 3. Gross Revenue vs. Net Income (WebGL Scatter + Optional 2D Density View) */
@@ -828,7 +867,13 @@
     layout.yaxis.range = yRange;
     addZeroReferenceLine(layout, "y", "Break-Even (₱0 Net Income)");
 
-    plotChart(divId, traces, layout);
+    const el = document.getElementById(divId);
+    if (!el) return;
+    PLOT_REVISION += 1;
+    layout.datarevision = PLOT_REVISION;
+    const cfg = Object.assign({}, PLOT_CONFIG);
+    CHART_REGISTRY.set(divId, { traces, layout, cfg });
+    Plotly.newPlot(divId, traces, layout, cfg);
   }
 
   /** F. Scenario Comparison Charts */
@@ -1202,7 +1247,13 @@
       });
     }
 
-    plotChart(divId, traces, layout);
+    const el = document.getElementById(divId);
+    if (!el) return;
+    PLOT_REVISION += 1;
+    layout.datarevision = PLOT_REVISION;
+    const cfg = Object.assign({}, PLOT_CONFIG);
+    CHART_REGISTRY.set(divId, { traces, layout, cfg });
+    Plotly.newPlot(divId, traces, layout, cfg);
   }
 
   global.CopraCharts = {

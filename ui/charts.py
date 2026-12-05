@@ -23,13 +23,15 @@ from utils.formatting import format_pct, format_php
 PRIMARY_GREEN = "#245B35"
 DARK_GREEN = "#174526"
 POSITIVE_GREEN = "#4F8060"
+LIGHT_GREEN_FILL = "rgba(79, 128, 96, 0.20)"
+MEAN_ORANGE = "#D97724"
 NEGATIVE_RED = "#C56B62"
 ACCENT_GOLD = "#D6A83C"
 GOLD_TEXT = "#8F6610"
-TEXT_CHARCOAL = "#303630"
-MUTED_GRAY = "#5E645E"
-GRID_COLOR = "#E9E6DE"
-BORDER_COLOR = "#D8D3C8"
+TEXT_CHARCOAL = "#2B302C"
+MUTED_GRAY = "#5A605B"
+GRID_COLOR = "#ECE9E2"
+BORDER_COLOR = "#CFCBC0"
 BG_WHITE = "#FFFFFF"
 FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif'
 
@@ -160,6 +162,7 @@ def _cached_net_income_dist(
     mean_v: float,
     median_v: float,
     std_v: float,
+    p05: float,
     prob_loss: float,
     prob_pos_be: float,
     height: int,
@@ -182,26 +185,26 @@ def _cached_net_income_dist(
     pos_mask = ~loss_mask
 
     fig = go.Figure()
-    if np.any(loss_mask):
-        fig.add_trace(
-            go.Bar(
-                x=centers[loss_mask],
-                y=density[loss_mask],
-                width=width,
-                name=f"Loss Region ({format_pct(prob_loss)})",
-                marker=dict(color=NEGATIVE_RED, opacity=0.48, line=dict(width=0)),
-                hovertemplate="Net Income: ₱%{x:,.2f}<br>Probability Density: %{y:.2e}<br>Region: Financial Loss<extra></extra>",
-            )
-        )
     if np.any(pos_mask):
         fig.add_trace(
             go.Bar(
                 x=centers[pos_mask],
                 y=density[pos_mask],
                 width=width,
-                name=f"Positive Region ({format_pct(prob_pos_be)})",
-                marker=dict(color=PRIMARY_GREEN, opacity=0.35, line=dict(width=0)),
-                hovertemplate="Net Income: ₱%{x:,.2f}<br>Probability Density: %{y:.2e}<br>Region: Positive / Break-Even<extra></extra>",
+                name=f"Positive ({format_pct(prob_pos_be)})",
+                marker=dict(color=POSITIVE_GREEN, opacity=0.42, line=dict(width=0)),
+                hovertemplate="Net Income: ₱%{x:,.2f}<br>Probability Density: %{y:.2e}<br>Outcome: Positive / Break-Even<extra></extra>",
+            )
+        )
+    if np.any(loss_mask):
+        fig.add_trace(
+            go.Bar(
+                x=centers[loss_mask],
+                y=density[loss_mask],
+                width=width,
+                name=f"Loss ({format_pct(prob_loss)})",
+                marker=dict(color=NEGATIVE_RED, opacity=0.56, line=dict(width=0)),
+                hovertemplate="Net Income: ₱%{x:,.2f}<br>Probability Density: %{y:.2e}<br>Outcome: Financial Loss<extra></extra>",
             )
         )
 
@@ -219,10 +222,8 @@ def _cached_net_income_dist(
                     x=x_grid,
                     y=y_kde,
                     mode="lines",
-                    name="Gaussian KDE (Visual Density)",
+                    name="Density (KDE)",
                     line=dict(color=DARK_GREEN, width=2.5, shape="spline", smoothing=0.6),
-                    fill="tozeroy",
-                    fillcolor="rgba(36, 91, 53, 0.05)",
                     hovertemplate="Net Income: ₱%{x:,.2f}<br>KDE Density: %{y:.2e}<extra></extra>",
                 )
             )
@@ -230,50 +231,42 @@ def _cached_net_income_dist(
             pass
 
     max_y = max(float(np.max(density)) if density.size else 0.0, kde_max)
+    top_y = max_y * 1.14 if max_y > 0 else 1.0
+
+    # Legend-linked reference lines (zero overlapping labels on any dataset)
+    for xv, label, color, w, dash in [
+        (mean_v, f"Mean ({format_php(mean_v, 0)})", MEAN_ORANGE, 2.1, "solid"),
+        (median_v, f"Median ({format_php(median_v, 0)})", PRIMARY_GREEN, 1.8, "dot"),
+        (p05, f"5% VaR ({format_php(p05, 0)})", NEGATIVE_RED, 1.5, "dashdot"),
+        (0.0, "Break-Even (₱0)", TEXT_CHARCOAL, 1.4, "dash"),
+    ]:
+        fig.add_trace(
+            go.Scatter(
+                x=[xv, xv],
+                y=[0.0, top_y],
+                mode="lines",
+                name=label,
+                line=dict(color=color, width=w, dash=dash),
+                hovertemplate=f"{label}<extra></extra>",
+            )
+        )
 
     apply_chart_theme(
         fig,
         "Net Income Probability Distribution",
-        x_title="Net Income (PHP / cycle)",
+        x_title="Net Income (PHP / Cycle)",
         y_title="Probability Density",
         height=height,
         show_legend=True,
     )
     format_php_axis(fig, "x", 0)
-    fig.update_layout(bargap=0.04)
-    fig.update_yaxes(tickformat=".1e", nticks=5, range=[0, max_y * 1.22] if max_y > 0 else None)
-
-    add_zero_reference_line(fig, "x", "Break-Even (₱0)")
-    fig.add_shape(type="line", x0=mean_v, x1=mean_v, y0=0, y1=1, yref="paper", line=dict(color=ACCENT_GOLD, width=2.0))
-    fig.add_shape(type="line", x0=median_v, x1=median_v, y0=0, y1=1, yref="paper", line=dict(color=POSITIVE_GREEN, width=1.6, dash="dot"))
-
-    mean_right = mean_v >= median_v
-    fig.add_annotation(
-        x=mean_v,
-        y=0.98,
-        yref="paper",
-        text=f"Mean: {format_php(mean_v, 0)}",
-        showarrow=False,
-        xanchor="left" if mean_right else "right",
-        xshift=6 if mean_right else -6,
-        bgcolor="rgba(255,255,255,0.92)",
-        font=dict(size=10.5, color=GOLD_TEXT),
-    )
-    fig.add_annotation(
-        x=median_v,
-        y=0.88,
-        yref="paper",
-        text=f"Median: {format_php(median_v, 0)}",
-        showarrow=False,
-        xanchor="right" if mean_right else "left",
-        xshift=-6 if mean_right else 6,
-        bgcolor="rgba(255,255,255,0.92)",
-        font=dict(size=10, color=POSITIVE_GREEN),
-    )
+    fig.update_layout(bargap=0.04, margin=dict(l=74, r=22, t=92, b=54))
+    fig.update_xaxes(showgrid=True)
+    fig.update_yaxes(tickformat=".1e", nticks=5, range=[0, top_y])
     return fig
 
 
-def build_net_income_distribution_chart(res: SimulationResult, height: int = 390) -> go.Figure:
+def build_net_income_distribution_chart(res: SimulationResult, height: int = 395) -> go.Figure:
     ni = res.dataframe["Net Income"].to_numpy()
     s = res.stats
     return _cached_net_income_dist(
@@ -283,6 +276,7 @@ def build_net_income_distribution_chart(res: SimulationResult, height: int = 390
         s.mean,
         s.median,
         s.std,
+        s.p05,
         s.prob_loss,
         s.prob_positive + s.prob_breakeven,
         height,
@@ -656,10 +650,10 @@ def _cached_running_mean(sim_id: str, n: int, _ni: np.ndarray, height: int) -> g
             x=np.concatenate([idx, idx[::-1]]),
             y=np.concatenate([r_means + 1.96 * r_mcse, (r_means - 1.96 * r_mcse)[::-1]]),
             fill="toself",
-            fillcolor="rgba(214, 168, 60, 0.22)",
+            fillcolor=LIGHT_GREEN_FILL,
             line=dict(color="rgba(0,0,0,0)"),
             hoverinfo="skip",
-            name="95% MCSE Band",
+            name="95% Confidence Interval",
         )
     )
     fig.add_trace(
@@ -668,20 +662,21 @@ def _cached_running_mean(sim_id: str, n: int, _ni: np.ndarray, height: int) -> g
             y=r_means,
             mode="lines",
             name="Running Mean",
-            line=dict(color=PRIMARY_GREEN, width=2.2),
-            hovertemplate="Iteration: %{x:,}<br>Running Mean: ₱%{y:,.2f}<extra></extra>",
+            line=dict(color=DARK_GREEN, width=2.3),
+            hovertemplate="Iterations (N): %{x:,}<br>Running Mean: ₱%{y:,.2f}<extra></extra>",
         )
     )
     apply_chart_theme(
         fig,
         "Monte Carlo Running Mean Trace",
-        x_title="Iteration (N)",
+        x_title="Iterations (N)",
         y_title="Mean Net Income (PHP)",
         height=height,
         show_legend=True,
     )
     format_php_axis(fig, "y", 0)
-    fig.update_xaxes(tickformat=",")
+    fig.update_xaxes(showgrid=True, tickformat=",")
+    fig.update_yaxes(showgrid=True, nticks=6)
     return fig
 
 

@@ -59,6 +59,7 @@
       <div class="subtabs" id="inputs-subtabs">
         <button class="subtab-btn active" data-sub="params">Parameters</button>
         <button class="subtab-btn" data-sub="map">Camarines Norte 3D Map</button>
+        <button class="subtab-btn" data-sub="import">Import Data (.xlsx / .csv)</button>
       </div>
 
       <!-- Inputs: Parameters -->
@@ -172,6 +173,55 @@
               <button class="btn btn-primary" id="btn-use-muni" onclick="useMunicipalityForSim()">Use Data for Simulation</button>
               <div id="muni-transfer-msg" class="muted" style="margin-top:0.4rem;"></div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Inputs: Excel / CSV Data Import -->
+      <div id="inputs-import" class="hidden">
+        <div class="panel">
+          <h2>Import Agricultural Dataset (.xlsx / .xls / .csv)</h2>
+          <p class="muted" style="margin-top:0;">
+            Upload municipal copra price, yield, or production cost records. Missing cells are preserved as blank (never replaced with zero).
+          </p>
+          <div class="row-inline" style="margin-bottom:0.75rem;">
+            <div class="field">
+              <label>Select Excel or CSV File</label>
+              <input type="file" id="imp-file" accept=".xlsx,.xls,.csv" onchange="handleImportFileSelect()" />
+            </div>
+            <div class="field hidden" id="imp-sheet-wrap">
+              <label>Excel Worksheet</label>
+              <select id="imp-sheet" onchange="previewImportedFile()"></select>
+            </div>
+          </div>
+          <div id="imp-status" class="muted"></div>
+        </div>
+
+        <div id="imp-preview-panel" class="hidden">
+          <div class="panel">
+            <h2>1. Preview & Column Mapping</h2>
+            <div id="imp-wide-note" class="notice hidden"></div>
+            <div class="table-wrap" id="imp-preview-tbl" style="margin-bottom:0.85rem;"></div>
+            <div class="grid-3">
+              <div class="field"><label>Municipality Column</label><select id="imp-col-muni" onchange="previewImportedFile(true)"></select></div>
+              <div class="field"><label>Year / Period Column</label><select id="imp-col-year" onchange="previewImportedFile(true)"></select></div>
+              <div class="field"><label>Copra Price (PHP/kg)</label><select id="imp-col-price" onchange="previewImportedFile(true)"></select></div>
+              <div class="field"><label>Copra Yield (kg/cycle)</label><select id="imp-col-yield" onchange="previewImportedFile(true)"></select></div>
+              <div class="field"><label>Total Production Cost (PHP)</label><select id="imp-col-cost" onchange="previewImportedFile(true)"></select></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <h2>2. Validation & Source Metadata</h2>
+            <div class="grid-4" id="imp-val-metrics"></div>
+            <div id="imp-val-msgs"></div>
+            <div class="grid-3" style="margin-top:0.6rem;">
+              <div class="field"><label>Dataset Name</label><input id="imp-meta-name" type="text" /></div>
+              <div class="field"><label>Source</label><input id="imp-meta-source" type="text" value="PCA / Local Agricultural Records" /></div>
+              <div class="field"><label>Observation Period</label><input id="imp-meta-period" type="text" value="2016–2025" /></div>
+            </div>
+            <button class="btn btn-primary" id="btn-imp-commit" onclick="commitImportedFile()">Confirm & Import Dataset</button>
+            <div id="imp-commit-msg" class="muted" style="margin-top:0.45rem;"></div>
           </div>
         </div>
       </div>

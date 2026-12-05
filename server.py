@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+import base64
 import json
 import math
 import numpy as np
@@ -56,6 +57,15 @@ from data.municipality_data import (
 from exports.csv_exporter import export_raw_csv, export_statistics_csv
 from exports.excel_exporter import export_simulation_excel
 from exports.pdf_exporter import generate_pdf_report
+from services.data_service import (
+    DatasetMetadata,
+    auto_detect_column,
+    commit_imported_dataset,
+    detect_and_unpivot_wide_year_matrix,
+    inspect_uploaded_file,
+    parse_uploaded_file,
+    validate_agricultural_import,
+)
 from utils.formatting import format_php
 
 
@@ -751,6 +761,127 @@ async def api_export_pdf(_: Request) -> Response:
     )
 
 
+async def api_import_preview(request: Request) -> JSONResponse:
+    """Parse an uploaded .xlsx/.xls/.csv (base64), auto-unpivot wide matrices, and return preview + validation."""
+    try:
+        body = await request.json()
+        filename = str(body.get("filename", "")).strip()
+        b64 = str(body.get("content_base64", ""))
+        sheet_name = body.get("sheet_name")
+        custom_map = body.get("column_mapping")
+
+        if not filename or not b64:
+            return JSONResponse({"error": "No file content provided."}, status_code=400)
+
+        file_bytes = base64.b64decode(b64)
+        sheets, s_err = inspect_uploaded_file(file_bytes, filename)
+        if s_err:
+            return JSONResponse({"error": s_err}, status_code=400)
+
+        if sheets and (not sheet_name or sheet_name not in sheets):
+            sheet_name = sheets[0]
+            for s in sheets:
+                if "record" in s.lower() or "data" in s.lower():
+                    sheet_name = s
+                    break
+
+        df, r_err = parse_uploaded_file(file_bytes, filename, sheet_name=sheet_name)
+        if r_err or df is None:
+            return JSONResponse({"error": r_err or "Could not parse file."}, status_code=400)
+
+        df_unp, was_wide = detect_and_unpivot_wide_year_matrix(df)
+        if was_wide:
+            df = df_unp
+
+        cols = list(df.columns)
+        if isinstance(custom_map, dict) and custom_map:
+            col_map = {k: (v if v in cols else None) for k, v in custom_map.items()}
+        else:
+            col_map = {
+                "municipality": auto_detect_column(cols, ("municipality", "muni", "lgu", "psgc", "location")),
+                "year": auto_detect_column(cols, ("year", "yr", "date", "period")),
+                "price": auto_detect_column(cols, ("copra_price", "price", "farmgate", "php", "value")),
+                "yield": auto_detect_column(cols, ("yield", "copra_yield", "kg", "harvest")),
+                "total_cost": auto_detect_column(cols, ("total_cost", "total production cost", "cost")),
+            }
+
+        report = validate_agricultural_import(df, col_map, require_municipality=bool(col_map.get("municipality")))
+        preview_rows = df.head(10).where(pd.notna(df.head(10)), None).to_dict(orient="records")
+        return JSONResponse(
+            _clean_json(
+                {
+                    "filename": filename,
+                    "sheets": sheets,
+                    "selected_sheet": sheet_name,
+                    "was_wide_matrix": was_wide,
+                    "columns": cols,
+                    "column_mapping": col_map,
+                    "preview": preview_rows,
+                    "validation": {
+                        "is_valid": report.is_valid,
+                        "total_rows": report.total_rows,
+                        "valid_rows": report.valid_rows,
+                        "rejected_rows": report.rejected_rows,
+                        "matched_municipalities": report.matched_municipalities,
+                        "warnings": report.warnings,
+                        "errors": report.errors,
+                    },
+                }
+            )
+        )
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+async def api_import_commit(request: Request) -> JSONResponse:
+    """Validate and commit an uploaded .xlsx/.xls/.csv into active server state & 3D MapLibre map."""
+    try:
+        body = await request.json()
+        filename = str(body.get("filename", "")).strip()
+        b64 = str(body.get("content_base64", ""))
+        sheet_name = body.get("sheet_name")
+        col_map = body.get("column_mapping") or {}
+        meta_raw = body.get("metadata") or {}
+
+        file_bytes = base64.b64decode(b64)
+        df, r_err = parse_uploaded_file(file_bytes, filename, sheet_name=sheet_name)
+        if r_err or df is None:
+            return JSONResponse({"error": r_err or "Could not parse file."}, status_code=400)
+        df_unp, was_wide = detect_and_unpivot_wide_year_matrix(df)
+        if was_wide:
+            df = df_unp
+
+        report = validate_agricultural_import(df, col_map, require_municipality=bool(col_map.get("municipality")))
+        if not report.is_valid:
+            return JSONResponse({"error": " | ".join(report.errors) or "Validation failed."}, status_code=400)
+
+        meta = DatasetMetadata(
+            dataset_name=str(meta_raw.get("dataset_name") or filename.rsplit(".", 1)[0]),
+            source=str(meta_raw.get("source") or "User Upload"),
+            geographic_coverage=str(meta_raw.get("geographic_coverage") or "Camarines Norte"),
+            observation_period=str(meta_raw.get("observation_period") or "Not specified"),
+            measurement_units=str(meta_raw.get("measurement_units") or "PHP/kg"),
+            notes=str(meta_raw.get("notes") or ""),
+            filename=filename,
+            sheet_name=sheet_name,
+        )
+        session_proxy: Dict[str, Any] = {
+            "muni_tables": STATE.muni_tables,
+            "empirical_arrays": {},
+            "datasets": {},
+            "import_history": [],
+        }
+        rec = commit_imported_dataset(session_proxy, report, col_map, meta)
+        years: List[int] = []
+        if "price" in STATE.muni_tables and STATE.muni_tables["price"].get("year_col"):
+            ycol = STATE.muni_tables["price"]["year_col"]
+            yrs = pd.to_numeric(STATE.muni_tables["price"]["df"][ycol], errors="coerce").dropna().astype(int).unique()
+            years = sorted(yrs.tolist(), reverse=True)
+        return JSONResponse(_clean_json({"record": rec, "available_years": years}))
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
 app = Starlette(
     routes=[
         Route("/", index),
@@ -763,6 +894,8 @@ app = Starlette(
         Route("/api/map/data", api_map_data, methods=["GET"]),
         Route("/api/map/municipality/{muni_id}", api_map_municipality, methods=["GET"]),
         Route("/api/map/use-for-sim", api_map_use_for_sim, methods=["POST"]),
+        Route("/api/import/preview", api_import_preview, methods=["POST"]),
+        Route("/api/import/commit", api_import_commit, methods=["POST"]),
         Route("/api/export/excel", api_export_excel, methods=["GET"]),
         Route("/api/export/csv", api_export_csv, methods=["GET"]),
         Route("/api/export/summary-csv", api_export_summary_csv, methods=["GET"]),

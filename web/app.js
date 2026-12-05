@@ -26,6 +26,7 @@ let mapReady = false;
 let mapHoveredId = null;
 let latestMapData = null;
 let selectedMuni = "daet";
+let muniReqSeq = 0;
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") CopraCharts.closeChartModal();
@@ -113,10 +114,11 @@ document.querySelectorAll("#inputs-subtabs .subtab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#inputs-subtabs .subtab-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
-    const isMap = btn.dataset.sub === "map";
-    document.getElementById("inputs-params").classList.toggle("hidden", isMap);
-    document.getElementById("inputs-map").classList.toggle("hidden", !isMap);
-    if (isMap) initMapIfNeeded();
+    const sub = btn.dataset.sub;
+    document.getElementById("inputs-params").classList.toggle("hidden", sub !== "params");
+    document.getElementById("inputs-map").classList.toggle("hidden", sub !== "map");
+    document.getElementById("inputs-import").classList.toggle("hidden", sub !== "import");
+    if (sub === "map") initMapIfNeeded();
   });
 });
 
@@ -380,10 +382,10 @@ async function initMapIfNeeded() {
       sources: {},
       layers: [{ id: "bg", type: "background", paint: { "background-color": "#EFE9DC" } }],
     },
-    center: [122.74, 14.13],
-    zoom: 9.1,
-    pitch: 32,
-    bearing: -6,
+    center: [122.72, 14.14],
+    zoom: 8.85,
+    pitch: 30,
+    bearing: -4,
     antialias: true,
   });
   mapInstance.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
@@ -454,6 +456,7 @@ async function initMapIfNeeded() {
 
     await refreshMapData();
     await selectMunicipality(selectedMuni);
+    mapInstance.resize();
   });
 }
 
@@ -488,12 +491,14 @@ async function refreshMapData() {
 
 async function selectMunicipality(muniId) {
   selectedMuni = muniId;
+  const reqId = ++muniReqSeq;
   document.getElementById("map-muni-select").value = muniId;
   applyMapStates();
 
   const year = encodeURIComponent(document.getElementById("map-year").value);
   const r = await fetch(`/api/map/municipality/${muniId}?year=${year}`);
   const d = await r.json();
+  if (reqId !== muniReqSeq) return; // Ignore out-of-order response from earlier click
 
   document.getElementById("muni-title").textContent = d.name;
   document.getElementById("muni-confirm-chk").checked = false;
@@ -546,6 +551,157 @@ async function useMunicipalityForSim() {
   }
   document.getElementById("farm-id").value = d.config.farm_id;
   document.getElementById("muni-transfer-msg").innerHTML = `<span style="color:var(--green);font-weight:600;">Transferred ${d.municipality} data (${d.populated.join(", ")}).</span>`;
+}
+
+// ------------------------------------------------------------------
+// Excel (.xlsx/.xls) & CSV Data Import
+// ------------------------------------------------------------------
+let pendingImportFile = { name: "", b64: "" };
+
+function handleImportFileSelect() {
+  const inp = document.getElementById("imp-file");
+  const status = document.getElementById("imp-status");
+  if (!inp.files || !inp.files.length) return;
+  const file = inp.files[0];
+  status.textContent = `Reading ${file.name}...`;
+  document.getElementById("imp-meta-name").value = file.name.replace(/\.[^.]+$/, "");
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    const bytes = new Uint8Array(reader.result);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    pendingImportFile = { name: file.name, b64: btoa(bin) };
+    document.getElementById("imp-sheet").innerHTML = "";
+    previewImportedFile(false);
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function _fillColSelect(elId, cols, selected) {
+  const sel = document.getElementById(elId);
+  sel.innerHTML = ['<option value="">(Not in file)</option>']
+    .concat(cols.map((c) => `<option value="${c}">${c}</option>`))
+    .join("");
+  sel.value = selected || "";
+}
+
+function _readImportMapping() {
+  const v = (id) => document.getElementById(id).value || null;
+  return {
+    municipality: v("imp-col-muni"),
+    year: v("imp-col-year"),
+    price: v("imp-col-price"),
+    yield: v("imp-col-yield"),
+    total_cost: v("imp-col-cost"),
+  };
+}
+
+async function previewImportedFile(useCurrentMapping = false) {
+  if (!pendingImportFile.b64) return;
+  const status = document.getElementById("imp-status");
+  const sheetSel = document.getElementById("imp-sheet");
+  const payload = {
+    filename: pendingImportFile.name,
+    content_base64: pendingImportFile.b64,
+    sheet_name: sheetSel.value || null,
+    column_mapping: useCurrentMapping ? _readImportMapping() : null,
+  };
+  const r = await fetch("/api/import/preview", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const d = await r.json();
+  if (!r.ok) {
+    status.innerHTML = `<span style="color:var(--red);font-weight:600;">${d.error}</span>`;
+    document.getElementById("imp-preview-panel").classList.add("hidden");
+    return;
+  }
+
+  status.textContent = `Loaded ${d.filename}${d.selected_sheet ? ` (Sheet: ${d.selected_sheet})` : ""}.`;
+  const sheetWrap = document.getElementById("imp-sheet-wrap");
+  if (d.sheets && d.sheets.length) {
+    sheetWrap.classList.remove("hidden");
+    sheetSel.innerHTML = d.sheets.map((s) => `<option value="${s}">${s}</option>`).join("");
+    sheetSel.value = d.selected_sheet || d.sheets[0];
+  } else {
+    sheetWrap.classList.add("hidden");
+  }
+
+  const wideNote = document.getElementById("imp-wide-note");
+  if (d.was_wide_matrix) {
+    wideNote.classList.remove("hidden");
+    wideNote.textContent = "Detected wide Municipality × Year matrix. Automatically reshaped into long format while preserving blank cells as missing.";
+  } else {
+    wideNote.classList.add("hidden");
+  }
+
+  // Preview table
+  const cols = d.columns || [];
+  const pRows = d.preview || [];
+  document.getElementById("imp-preview-tbl").innerHTML = `<table><thead><tr>${cols.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${pRows
+    .map((row) => `<tr>${cols.map((c) => `<td>${row[c] === null || row[c] === undefined ? '<span class="muted">(blank)</span>' : row[c]}</td>`).join("")}</tr>`)
+    .join("")}</tbody></table>`;
+
+  if (!useCurrentMapping) {
+    _fillColSelect("imp-col-muni", cols, d.column_mapping.municipality);
+    _fillColSelect("imp-col-year", cols, d.column_mapping.year);
+    _fillColSelect("imp-col-price", cols, d.column_mapping.price);
+    _fillColSelect("imp-col-yield", cols, d.column_mapping.yield);
+    _fillColSelect("imp-col-cost", cols, d.column_mapping.total_cost);
+  }
+
+  const v = d.validation;
+  document.getElementById("imp-val-metrics").innerHTML =
+    metricHTML("Total Rows", v.total_rows.toLocaleString(), "In table") +
+    metricHTML("Valid Records", v.valid_rows.toLocaleString(), "Ready to import", v.valid_rows > 0 ? "pos" : "neg") +
+    metricHTML("Rejected / Blank", v.rejected_rows.toLocaleString(), "Excluded from averages", v.rejected_rows > 0 ? "neg" : "") +
+    metricHTML("Municipalities", String(v.matched_municipalities.length), "Of 12 Camarines Norte LGUs");
+
+  let msgs = "";
+  (v.errors || []).forEach((e) => { msgs += `<div class="notice err">${e}</div>`; });
+  (v.warnings || []).forEach((w) => { msgs += `<div class="notice">${w}</div>`; });
+  document.getElementById("imp-val-msgs").innerHTML = msgs;
+  document.getElementById("btn-imp-commit").disabled = !v.is_valid;
+  document.getElementById("imp-commit-msg").textContent = "";
+  document.getElementById("imp-preview-panel").classList.remove("hidden");
+}
+
+async function commitImportedFile() {
+  const btn = document.getElementById("btn-imp-commit");
+  const msg = document.getElementById("imp-commit-msg");
+  btn.disabled = true;
+  const r = await fetch("/api/import/commit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: pendingImportFile.name,
+      content_base64: pendingImportFile.b64,
+      sheet_name: document.getElementById("imp-sheet").value || null,
+      column_mapping: _readImportMapping(),
+      metadata: {
+        dataset_name: document.getElementById("imp-meta-name").value,
+        source: document.getElementById("imp-meta-source").value,
+        observation_period: document.getElementById("imp-meta-period").value,
+      },
+    }),
+  });
+  const d = await r.json();
+  btn.disabled = false;
+  if (!r.ok) {
+    msg.innerHTML = `<span style="color:var(--red);font-weight:600;">${d.error}</span>`;
+    return;
+  }
+  const rec = d.record;
+  msg.innerHTML = `<span style="color:var(--green);font-weight:600;">Imported ${rec.imported_rows.toLocaleString()} valid records from ${rec.dataset_name} (${rec.rejected_rows.toLocaleString()} rejected). Connected to 3D Map (${rec.municipalities_matched} municipalities).</span>`;
+
+  // Refresh Observation Year dropdown and 3D Map if loaded
+  if (d.available_years && d.available_years.length) {
+    const yrSel = document.getElementById("map-year");
+    yrSel.innerHTML = '<option value="">All Years (2016–2025 Avg)</option>' + d.available_years.map((y) => `<option value="${y}">${y}</option>`).join("");
+  }
+  if (mapInstance && mapReady) await refreshMapData();
 }
 
 // ------------------------------------------------------------------
