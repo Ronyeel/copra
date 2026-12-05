@@ -623,7 +623,11 @@ async def api_map_data(request: Request) -> JSONResponse:
             {
                 "colors": choro["colors"],
                 "heights": choro["heights"],
+                "values": choro.get("values", {}),
+                "tiers": choro.get("tiers", {}),
+                "ranks": choro.get("ranks", {}),
                 "tooltips": choro["tooltips"],
+                "provincial_stats": choro.get("provincial_stats", {}),
                 "legend": choro["legend"],
             }
         )

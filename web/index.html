@@ -157,6 +157,8 @@
           </div>
         </div>
 
+        <div id="map-summary-strip" class="map-summary-strip hidden"></div>
+
         <div class="map-layout">
           <div class="map-shell">
             <div id="cn-map"></div>
@@ -165,7 +167,11 @@
           </div>
 
           <div class="panel" id="muni-panel">
-            <h2 id="muni-title">Select a Municipality</h2>
+            <div class="muni-head-row">
+              <h2 id="muni-title" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">Select a Municipality</h2>
+              <div id="muni-badges" class="muni-badges"></div>
+            </div>
+            <div style="border-bottom:1px solid var(--border);margin:0.45rem 0 0.7rem;"></div>
             <div id="muni-body" class="muted">Click any municipality on the 3D map to view its records.</div>
             <div id="muni-trend-wrap" class="chart-box hidden" style="margin-top:0.6rem;"><div id="chart-muni-trend"></div></div>
             <div id="muni-transfer-box" class="hidden" style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px solid var(--border);">

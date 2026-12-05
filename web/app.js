@@ -408,10 +408,15 @@ async function initMapIfNeeded() {
       type: "fill-extrusion",
       source: "cn-munis",
       paint: {
-        "fill-extrusion-color": ["case", ["boolean", ["feature-state", "hover"], false], "#467B4D", ["coalesce", ["feature-state", "color"], "#2B5B38"]],
-        "fill-extrusion-height": ["coalesce", ["feature-state", "height"], 600],
+        "fill-extrusion-color": ["coalesce", ["feature-state", "color"], "#2B5B38"],
+        "fill-extrusion-height": [
+          "case",
+          ["boolean", ["feature-state", "hover"], false],
+          ["+", ["coalesce", ["feature-state", "height"], 600], 350],
+          ["coalesce", ["feature-state", "height"], 600],
+        ],
         "fill-extrusion-base": 0,
-        "fill-extrusion-opacity": 0.92,
+        "fill-extrusion-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 1.0, 0.92],
       },
     });
     mapInstance.addLayer({
@@ -419,8 +424,22 @@ async function initMapIfNeeded() {
       type: "line",
       source: "cn-munis",
       paint: {
-        "line-color": ["case", ["boolean", ["feature-state", "selected"], false], "#12391D", "#FFFDF8"],
-        "line-width": ["case", ["boolean", ["feature-state", "selected"], false], 2.5, 1.0],
+        "line-color": [
+          "case",
+          ["boolean", ["feature-state", "selected"], false],
+          "#12391D",
+          ["boolean", ["feature-state", "hover"], false],
+          "#1B1F1C",
+          "#FFFDF8",
+        ],
+        "line-width": [
+          "case",
+          ["boolean", ["feature-state", "selected"], false],
+          3.2,
+          ["boolean", ["feature-state", "hover"], false],
+          2.0,
+          1.0,
+        ],
       },
     });
     mapInstance.addLayer({
@@ -428,7 +447,7 @@ async function initMapIfNeeded() {
       type: "symbol",
       source: "cn-labels",
       layout: { "text-field": ["get", "name"], "text-font": ["Open Sans Regular"], "text-size": 11, "text-anchor": "center", "text-allow-overlap": true },
-      paint: { "text-color": "#1A1D1B", "text-halo-color": "#FFFDF8", "text-halo-width": 1.5 },
+      paint: { "text-color": "#1A1D1B", "text-halo-color": "#FFFDF8", "text-halo-width": 1.6 },
     });
 
     const badge = document.getElementById("map-hover");
@@ -436,12 +455,42 @@ async function initMapIfNeeded() {
       mapInstance.getCanvas().style.cursor = "pointer";
       if (!e.features || !e.features.length) return;
       const mid = e.features[0].properties.muni_id;
+      const mname = e.features[0].properties.name;
       if (mapHoveredId && mapHoveredId !== mid) mapInstance.setFeatureState({ source: "cn-munis", id: mapHoveredId }, { hover: false });
       mapHoveredId = mid;
       mapInstance.setFeatureState({ source: "cn-munis", id: mid }, { hover: true });
+
       const tip = (latestMapData && latestMapData.tooltips && latestMapData.tooltips[mid]) || "No data";
+      const tier = latestMapData && latestMapData.tiers ? latestMapData.tiers[mid] : null;
+      const rank = latestMapData && latestMapData.ranks ? latestMapData.ranks[mid] : null;
+      const val = latestMapData && latestMapData.values ? latestMapData.values[mid] : null;
+      const col = latestMapData && latestMapData.colors ? latestMapData.colors[mid] : "#2B5B38";
+      const pstats = (latestMapData && latestMapData.provincial_stats) || {};
+
+      let metaLine = "";
+      if (rank && pstats.count) {
+        metaLine = `Rank #${rank} of ${pstats.count}`;
+        if (val !== null && val !== undefined && pstats.mean !== null && pstats.mean !== undefined) {
+          const diff = val - pstats.mean;
+          const sign = diff >= 0 ? "+" : "−";
+          const absD = Math.abs(diff);
+          const diffFmt = pstats.unit === "% Loss Risk"
+            ? `${sign}${absD.toFixed(1)} pp`
+            : (pstats.unit || "").includes("PHP")
+              ? `${sign}₱${absD.toFixed(2)}`
+              : `${sign}${absD.toFixed(1)}`;
+          metaLine += ` · ${diffFmt} vs. prov. avg`;
+        }
+      }
+
+      const pillHtml = tier
+        ? `<span class="tier-pill" style="background:${col};">${tier}</span>`
+        : "";
       badge.style.display = "block";
-      badge.textContent = `${e.features[0].properties.name} — ${tip}`;
+      badge.innerHTML =
+        `<div class="map-hover-head"><span>${mname}</span>${pillHtml}</div>` +
+        `<div class="map-hover-val">${tip.split(" · ")[0]}</div>` +
+        (metaLine ? `<div class="map-hover-meta">${metaLine}</div>` : "");
     });
     mapInstance.on("mouseleave", "muni-extrusion", () => {
       mapInstance.getCanvas().style.cursor = "";
@@ -460,23 +509,70 @@ async function initMapIfNeeded() {
   });
 }
 
+function _fmtMapStat(val, unit) {
+  if (val === null || val === undefined) return "—";
+  if (unit === "% Loss Risk") return `${Number(val).toFixed(1)}%`;
+  if ((unit || "").includes("PHP")) return `₱${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `${Number(val).toFixed(1)} ${unit || ""}`.trim();
+}
+
 function applyMapStates() {
   if (!mapInstance || !mapReady || !latestMapData || !geojsonCache) return;
   for (const f of geojsonCache.features) {
     const mid = f.properties.muni_id;
     const isSel = mid === selectedMuni;
+    const baseColor = latestMapData.colors[mid] || "#2B5B38";
+    const baseHeight = latestMapData.heights[mid] || 600;
     mapInstance.setFeatureState({ source: "cn-munis", id: mid }, {
       selected: isSel,
-      color: isSel ? COLORS.gold : (latestMapData.colors[mid] || "#2B5B38"),
-      height: isSel ? Math.max((latestMapData.heights[mid] || 600) + 600, 1300) : (latestMapData.heights[mid] || 600),
+      color: baseColor,
+      height: isSel ? Math.max(baseHeight + 550, 1300) : baseHeight,
     });
   }
+
+  // Provincial Summary Strip
+  const strip = document.getElementById("map-summary-strip");
+  const ps = latestMapData.provincial_stats || {};
+  if (strip) {
+    if (ps.count > 0 && ps.mean !== null && ps.mean !== undefined) {
+      strip.classList.remove("hidden");
+      strip.innerHTML =
+        `<div class="map-stat-chip"><span class="chip-lbl">Provincial Avg</span><strong>${_fmtMapStat(ps.mean, ps.unit)}</strong></div>` +
+        `<div class="map-stat-chip"><span class="chip-lbl">Highest</span><strong style="color:#1F6E43;">${ps.highest_name} (${_fmtMapStat(ps.max, ps.unit)})</strong></div>` +
+        `<div class="map-stat-chip"><span class="chip-lbl">Lowest</span><strong style="color:#C0564B;">${ps.lowest_name} (${_fmtMapStat(ps.min, ps.unit)})</strong></div>` +
+        `<div class="map-stat-chip"><span class="chip-lbl">Coverage</span><strong>${ps.count} / ${ps.total} municipalities</strong></div>`;
+    } else {
+      strip.classList.add("hidden");
+    }
+  }
+
+  // Discrete Low / Medium / High Legend
   const leg = latestMapData.legend;
   const el = document.getElementById("map-legend");
-  if (!leg || leg.min === null || leg.min === undefined) {
-    el.innerHTML = `<div style="font-weight:600;color:var(--forest);">${leg ? leg.title : "Camarines Norte"}</div><div class="legend-nodata"><span class="nodata-swatch" style="background:#E5AD28;"></span>Selected</div>`;
+  if (!leg || !leg.tiers || !leg.tiers.length) {
+    el.innerHTML =
+      `<div class="legend-title">${leg ? leg.title : "Camarines Norte"}</div>` +
+      `<div class="legend-nodata"><span class="nodata-swatch" style="background:#2B5B38;border-color:#12391D;"></span>Municipal boundary</div>` +
+      `<div class="legend-nodata"><span class="nodata-swatch" style="background:transparent;border:2px solid #12391D;"></span>Selected municipality</div>`;
   } else {
-    el.innerHTML = `<div style="font-weight:600;color:var(--forest);">${leg.title}</div><div class="legend-bar" style="background:linear-gradient(to right,${leg.low_color},${leg.high_color});"></div><div class="legend-scale"><span>${Number(leg.min).toFixed(2)}</span><span>${Number(leg.max).toFixed(2)}</span></div><div class="legend-nodata"><span class="nodata-swatch"></span>No data available</div>`;
+    const unitTag = leg.unit ? ` <span class="legend-unit">(${leg.unit})</span>` : "";
+    const rows = leg.tiers.map((t) =>
+      `<div class="legend-tier-row">` +
+        `<span class="legend-swatch" style="background:${t.color};"></span>` +
+        `<span class="legend-tier-lbl">${t.label}</span>` +
+        `<span class="legend-tier-range">${t.range}</span>` +
+        `<span class="legend-tier-cnt">(${t.count})</span>` +
+      `</div>`
+    ).join("");
+    const missingCount = (ps.total || 12) - (ps.count || 0);
+    const noDataRow = missingCount > 0
+      ? `<div class="legend-nodata"><span class="nodata-swatch"></span>No data (${missingCount})</div>`
+      : "";
+    el.innerHTML =
+      `<div class="legend-title">${leg.title}${unitTag}</div>` +
+      `<div class="legend-tiers">${rows}</div>` +
+      noDataRow +
+      `<div class="legend-nodata" style="margin-top:4px;padding-top:4px;border-top:1px solid #EAE4D7;"><span class="nodata-swatch" style="background:transparent;border:2px solid #12391D;"></span>Dark border = selected</div>`;
   }
 }
 
@@ -501,6 +597,17 @@ async function selectMunicipality(muniId) {
   if (reqId !== muniReqSeq) return; // Ignore out-of-order response from earlier click
 
   document.getElementById("muni-title").textContent = d.name;
+  const badgesEl = document.getElementById("muni-badges");
+  if (badgesEl && latestMapData) {
+    const tier = latestMapData.tiers ? latestMapData.tiers[muniId] : null;
+    const rank = latestMapData.ranks ? latestMapData.ranks[muniId] : null;
+    const col = latestMapData.colors ? latestMapData.colors[muniId] : "#2B5B38";
+    const cnt = latestMapData.provincial_stats ? latestMapData.provincial_stats.count : null;
+    let bHtml = "";
+    if (tier) bHtml += `<span class="tier-pill" style="background:${col};">${tier}</span>`;
+    if (rank && cnt) bHtml += `<span class="rank-pill">Rank #${rank}/${cnt}</span>`;
+    badgesEl.innerHTML = bHtml;
+  }
   document.getElementById("muni-confirm-chk").checked = false;
   document.getElementById("muni-transfer-msg").textContent = "";
 
@@ -513,9 +620,16 @@ async function selectMunicipality(muniId) {
 
   let html = "";
   if (d.price) {
+    const ps = (latestMapData && latestMapData.provincial_stats) || {};
+    let subAvg = `Median: ₱${d.price.median.toFixed(2)}`;
+    if (ps.mean !== null && ps.mean !== undefined && (ps.unit || "").includes("PHP")) {
+      const diff = d.price.mean - ps.mean;
+      const sign = diff >= 0 ? "+" : "−";
+      subAvg += ` · ${sign}₱${Math.abs(diff).toFixed(2)} vs. prov. avg`;
+    }
     html += `<div class="grid-2" style="margin-bottom:0.6rem;">` +
-      metricHTML("Average Price", d.price.mean.toFixed(2), `Median: ${d.price.median.toFixed(2)}`) +
-      metricHTML("Observed Range", `${d.price.min.toFixed(2)} – ${d.price.max.toFixed(2)}`, `n = ${d.price.count} records`) +
+      metricHTML("Average Price", `₱${d.price.mean.toFixed(2)}`, subAvg) +
+      metricHTML("Observed Range", `₱${d.price.min.toFixed(2)} – ₱${d.price.max.toFixed(2)}`, `n = ${d.price.count} records`) +
       `</div>`;
   }
   if (d.missing_years && d.missing_years.length) {

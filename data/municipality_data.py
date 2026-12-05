@@ -352,6 +352,19 @@ def _interpolate_hex(c1: str, c2: str, t: float) -> str:
 NO_DATA_COLOR = "#C8C4B8"
 DEFAULT_MUNI_COLOR = "#2B5B38"
 
+# Clear, accessible 3-tier semantic palette
+TIER_GREEN = "#1F6E43"   # Favorable (High Price/Yield, or Low Cost/Risk)
+TIER_AMBER = "#D89B28"   # Medium / Moderate
+TIER_RED = "#C0564B"     # Unfavorable (Low Price/Yield, or High Cost/Risk)
+
+
+def _format_map_val(val: float, unit: str) -> str:
+    if unit == "% Loss Risk":
+        return f"{val:.1f}%"
+    if "PHP" in unit:
+        return f"₱{val:,.2f}"
+    return f"{val:,.1f} {unit}".strip()
+
 
 def compute_map_choropleth(
     mode: str,
@@ -359,7 +372,7 @@ def compute_map_choropleth(
     sim_results_by_muni: Optional[Dict[str, SimulationResult]] = None,
     year_filter: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Compute per-municipality fill colors, subtle 3D extrusion heights, and legend metadata."""
+    """Compute per-municipality Low/Medium/High tier colors, 3D heights, ranks, and legend metadata."""
     summaries = {
         mid: get_municipality_summary(
             mid,
@@ -372,7 +385,8 @@ def compute_map_choropleth(
 
     raw_values: Dict[str, Optional[float]] = {}
     unit = ""
-    low_color, high_color = "#74A57F", "#174B25"
+    higher_is_better = True
+    low_color, mid_color, high_color = TIER_RED, TIER_AMBER, TIER_GREEN
 
     if mode == "Default":
         colors = {mid: DEFAULT_MUNI_COLOR for mid in MUNICIPALITY_REGISTRY}
@@ -382,8 +396,28 @@ def compute_map_choropleth(
             "colors": colors,
             "heights": heights,
             "values": {mid: None for mid in MUNICIPALITY_REGISTRY},
+            "tiers": {mid: None for mid in MUNICIPALITY_REGISTRY},
+            "ranks": {mid: None for mid in MUNICIPALITY_REGISTRY},
             "tooltips": labels,
-            "legend": {"title": "Camarines Norte Municipalities", "unit": "", "min": None, "max": None, "low_color": DEFAULT_MUNI_COLOR, "high_color": DEFAULT_MUNI_COLOR},
+            "provincial_stats": {
+                "count": 0,
+                "total": len(MUNICIPALITY_REGISTRY),
+                "mean": None,
+                "min": None,
+                "max": None,
+                "highest_name": None,
+                "lowest_name": None,
+                "unit": "",
+            },
+            "legend": {
+                "title": "Camarines Norte Municipalities",
+                "unit": "",
+                "min": None,
+                "max": None,
+                "low_color": DEFAULT_MUNI_COLOR,
+                "high_color": DEFAULT_MUNI_COLOR,
+                "tiers": [],
+            },
             "summaries": summaries,
         }
 
@@ -391,11 +425,11 @@ def compute_map_choropleth(
         if mode == "Copra Price":
             raw_values[mid] = s.price.mean if s.price else None
             unit = "PHP/kg"
-            low_color, high_color = "#9EC09E", "#D19A1B"
+            higher_is_better = True
         elif mode == "Copra Yield":
             raw_values[mid] = s.yield_kg.mean if s.yield_kg else None
             unit = "kg/cycle"
-            low_color, high_color = "#9DC3A4", "#174B25"
+            higher_is_better = True
         elif mode == "Production Cost":
             if "total_cost" in s.costs:
                 raw_values[mid] = s.costs["total_cost"].mean
@@ -404,50 +438,129 @@ def compute_map_choropleth(
             else:
                 raw_values[mid] = None
             unit = "PHP/cycle"
-            low_color, high_color = "#E5D3B3", "#B84A42"
+            higher_is_better = False
         elif mode == "Income Risk":
             raw_values[mid] = (s.sim_loss_prob * 100.0) if s.sim_loss_prob is not None else None
             unit = "% Loss Risk"
-            low_color, high_color = "#467B4D", "#B84A42"
+            higher_is_better = False
         else:
             raw_values[mid] = None
 
-    valid_vals = [v for v in raw_values.values() if v is not None]
+    if higher_is_better:
+        low_color, mid_color, high_color = TIER_RED, TIER_AMBER, TIER_GREEN
+    else:
+        low_color, mid_color, high_color = TIER_GREEN, TIER_AMBER, TIER_RED
+
+    valid_items = [(mid, v) for mid, v in raw_values.items() if v is not None]
+    valid_vals = [v for _, v in valid_items]
     v_min = min(valid_vals) if valid_vals else None
     v_max = max(valid_vals) if valid_vals else None
+    v_mean = float(np.mean(valid_vals)) if valid_vals else None
+
+    # Compute tertile cutoffs for Low / Medium / High classification
+    q33 = float(np.percentile(valid_vals, 33.333)) if len(valid_vals) >= 3 else (v_min if v_min is not None else None)
+    q67 = float(np.percentile(valid_vals, 66.667)) if len(valid_vals) >= 3 else (v_max if v_max is not None else None)
+
+    # Rank municipalities (1 = highest value)
+    sorted_desc = sorted(valid_items, key=lambda kv: kv[1], reverse=True)
+    ranks: Dict[str, Optional[int]] = {mid: None for mid in MUNICIPALITY_REGISTRY}
+    for idx_r, (mid, _) in enumerate(sorted_desc, start=1):
+        ranks[mid] = idx_r
+
+    highest_name = summaries[sorted_desc[0][0]].name if sorted_desc else None
+    lowest_name = summaries[sorted_desc[-1][0]].name if sorted_desc else None
 
     colors: Dict[str, str] = {}
     heights: Dict[str, int] = {}
     tooltips: Dict[str, str] = {}
+    tiers: Dict[str, Optional[str]] = {}
+    tier_buckets: Dict[str, List[float]] = {"High": [], "Medium": [], "Low": []}
 
     for mid, val in raw_values.items():
         if val is None or v_min is None or v_max is None:
             colors[mid] = NO_DATA_COLOR
             heights[mid] = 250
             tooltips[mid] = "No data available"
+            tiers[mid] = None
         else:
             t = 0.5 if v_max == v_min else (val - v_min) / (v_max - v_min)
-            colors[mid] = _interpolate_hex(low_color, high_color, t)
-            heights[mid] = int(round(500 + t * 1800))  # Subtle, restrained 3D relief
-            if unit == "% Loss Risk":
-                tooltips[mid] = f"{val:.1f}% loss risk"
-            elif "PHP" in unit:
-                tooltips[mid] = f"₱{val:,.2f} ({unit})"
+            if v_max == v_min or len(valid_vals) < 3:
+                tier_label = "Medium"
+                color_hex = mid_color
+                h_val = 1150
+            elif val >= q67:
+                tier_label = "High"
+                color_hex = high_color
+                h_val = int(round(1550 + t * 750))
+            elif val <= q33:
+                tier_label = "Low"
+                color_hex = low_color
+                h_val = int(round(480 + t * 420))
             else:
-                tooltips[mid] = f"{val:,.1f} {unit}"
+                tier_label = "Medium"
+                color_hex = mid_color
+                h_val = int(round(920 + t * 550))
+
+            tiers[mid] = tier_label
+            tier_buckets[tier_label].append(val)
+            colors[mid] = color_hex
+            heights[mid] = h_val
+
+            val_str = _format_map_val(val, unit)
+            if unit == "% Loss Risk":
+                tooltips[mid] = f"{val_str} loss risk · {tier_label}"
+            elif "PHP" in unit:
+                tooltips[mid] = f"{val_str} ({unit}) · {tier_label}"
+            else:
+                tooltips[mid] = f"{val_str} · {tier_label}"
+
+    legend_tiers = []
+    if valid_vals:
+        for label, col in [("High", high_color), ("Medium", mid_color), ("Low", low_color)]:
+            vals_in = tier_buckets[label]
+            if vals_in:
+                b_min, b_max = min(vals_in), max(vals_in)
+                range_txt = (
+                    _format_map_val(b_min, unit)
+                    if abs(b_max - b_min) < 1e-6
+                    else f"{_format_map_val(b_min, unit)} – {_format_map_val(b_max, unit)}"
+                )
+                legend_tiers.append(
+                    {
+                        "label": label,
+                        "color": col,
+                        "range": range_txt,
+                        "count": len(vals_in),
+                    }
+                )
 
     return {
         "colors": colors,
         "heights": heights,
         "values": raw_values,
+        "tiers": tiers,
+        "ranks": ranks,
         "tooltips": tooltips,
+        "provincial_stats": {
+            "count": len(valid_vals),
+            "total": len(MUNICIPALITY_REGISTRY),
+            "mean": v_mean,
+            "min": v_min,
+            "max": v_max,
+            "highest_name": highest_name,
+            "lowest_name": lowest_name,
+            "unit": unit,
+        },
         "legend": {
             "title": mode,
             "unit": unit,
             "min": v_min,
             "max": v_max,
             "low_color": low_color,
+            "mid_color": mid_color,
             "high_color": high_color,
+            "higher_is_better": higher_is_better,
+            "tiers": legend_tiers,
         },
         "summaries": summaries,
     }
