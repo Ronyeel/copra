@@ -38,13 +38,7 @@ from services.export_service import (
     build_summary_csv,
 )
 from services.simulation_service import execute_simulation
-from ui.charts import (
-    build_convergence_chart,
-    build_net_income_distribution_chart,
-    build_revenue_vs_income_chart,
-    build_scenario_comparison_chart,
-    build_sensitivity_tornado_chart,
-)
+from server import _build_chart_payload
 
 
 def test_mathematical_model_exact_equations() -> None:
@@ -149,16 +143,12 @@ def test_full_service_visualization_and_export_workflow() -> None:
     conv = run_or_get_convergence(state, res1, tolerance_pct=0.50, include_100k=False)
     assert len(conv.table) >= 2
 
-    # All 5 core research charts
-    fig_dist = build_net_income_distribution_chart(res1)
-    fig_sc = build_revenue_vs_income_chart(res1, view_mode="scatter", show_trend=True)
-    fig_dn = build_revenue_vs_income_chart(res1, view_mode="density", show_trend=True)
-    fig_scen = build_scenario_comparison_chart(scen_df)
-    fig_tor = build_sensitivity_tornado_chart(tor_df, swing_pct=20.0)
-    fig_conv = build_convergence_chart(conv.table, tolerance_pct=0.50)
-
-    for fig in (fig_dist, fig_sc, fig_dn, fig_scen, fig_tor, fig_conv):
-        assert len(fig.data) >= 1
+    # Web chart payload (histogram, KDE, running mean, CDF, scatter, 2D density)
+    chart_payload = _build_chart_payload(res1)
+    assert len(chart_payload["histogram"]["centers"]) >= 10
+    assert len(chart_payload["running_mean"]["mean"]) >= 5
+    assert len(chart_payload["scatter"]["gr"]) >= 100
+    assert len(chart_payload["scatter"]["density2d"]["z"]) >= 10
 
     # Read-only exports
     raw_csv = build_raw_csv(res1)

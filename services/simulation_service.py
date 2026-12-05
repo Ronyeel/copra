@@ -11,7 +11,17 @@ from core.simulation import (
     validate_simulation_config,
 )
 from data.municipality_data import normalize_municipality_id
-from services.state_service import invalidate_dependent_caches
+
+
+def _invalidate_dependent_caches(session_state: Any) -> None:
+    for key in (
+        "scenario_df",
+        "scenario_fingerprint",
+        "sensitivity_cache",
+        "convergence_cache",
+        "export_cache",
+    ):
+        session_state.pop(key, None)
 
 
 def validate_config(cfg: SimulationConfig) -> List[str]:
@@ -44,7 +54,7 @@ def execute_simulation(
         res = run_monte_carlo_simulation(cfg, progress_callback=progress_callback)
         session_state["sim_result"] = res
         session_state["sim_fingerprint"] = fp
-        invalidate_dependent_caches()
+        _invalidate_dependent_caches(session_state)
         was_cached = False
 
     m_id = session_state.get("active_muni_id") or normalize_municipality_id(cfg.farm.location)

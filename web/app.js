@@ -463,25 +463,21 @@ async function initMapIfNeeded() {
 
       const tip = (latestMapData && latestMapData.tooltips && latestMapData.tooltips[mid]) || "No data";
       const tier = latestMapData && latestMapData.tiers ? latestMapData.tiers[mid] : null;
-      const rank = latestMapData && latestMapData.ranks ? latestMapData.ranks[mid] : null;
       const val = latestMapData && latestMapData.values ? latestMapData.values[mid] : null;
       const col = latestMapData && latestMapData.colors ? latestMapData.colors[mid] : "#2B5B38";
       const pstats = (latestMapData && latestMapData.provincial_stats) || {};
 
       let metaLine = "";
-      if (rank && pstats.count) {
-        metaLine = `Rank #${rank} of ${pstats.count}`;
-        if (val !== null && val !== undefined && pstats.mean !== null && pstats.mean !== undefined) {
-          const diff = val - pstats.mean;
-          const sign = diff >= 0 ? "+" : "−";
-          const absD = Math.abs(diff);
-          const diffFmt = pstats.unit === "% Loss Risk"
-            ? `${sign}${absD.toFixed(1)} pp`
-            : (pstats.unit || "").includes("PHP")
-              ? `${sign}₱${absD.toFixed(2)}`
-              : `${sign}${absD.toFixed(1)}`;
-          metaLine += ` · ${diffFmt} vs. prov. avg`;
-        }
+      if (val !== null && val !== undefined && pstats.mean !== null && pstats.mean !== undefined) {
+        const diff = val - pstats.mean;
+        const sign = diff >= 0 ? "+" : "−";
+        const absD = Math.abs(diff);
+        const diffFmt = pstats.unit === "% Loss Risk"
+          ? `${sign}${absD.toFixed(1)} pp`
+          : (pstats.unit || "").includes("PHP")
+            ? `${sign}₱${absD.toFixed(2)}`
+            : `${sign}${absD.toFixed(1)}`;
+        metaLine = `${diffFmt} vs. prov. avg`;
       }
 
       const pillHtml = tier
@@ -580,7 +576,7 @@ function applyMapStates() {
 }
 
 async function refreshMapData() {
-  const mode = encodeURIComponent(document.getElementById("map-mode").value);
+  const mode = encodeURIComponent("Copra Price");
   const year = encodeURIComponent(document.getElementById("map-year").value);
   const r = await fetch(`/api/map/data?mode=${mode}&year=${year}`);
   latestMapData = await r.json();
@@ -603,13 +599,8 @@ async function selectMunicipality(muniId) {
   const badgesEl = document.getElementById("muni-badges");
   if (badgesEl && latestMapData) {
     const tier = latestMapData.tiers ? latestMapData.tiers[muniId] : null;
-    const rank = latestMapData.ranks ? latestMapData.ranks[muniId] : null;
     const col = latestMapData.colors ? latestMapData.colors[muniId] : "#2B5B38";
-    const cnt = latestMapData.provincial_stats ? latestMapData.provincial_stats.count : null;
-    let bHtml = "";
-    if (tier) bHtml += `<span class="tier-pill" style="background:${col};">${tier}</span>`;
-    if (rank && cnt) bHtml += `<span class="rank-pill">Rank #${rank}/${cnt}</span>`;
-    badgesEl.innerHTML = bHtml;
+    badgesEl.innerHTML = tier ? `<span class="tier-pill" style="background:${col};">${tier}</span>` : "";
   }
   document.getElementById("muni-confirm-chk").checked = false;
   document.getElementById("muni-transfer-msg").textContent = "";
