@@ -68,6 +68,8 @@ class AppState:
     config: SimulationConfig = field(default_factory=SimulationConfig)
     sim_result: Optional[SimulationResult] = None
     sim_fingerprint: Optional[str] = None
+    chart_payload_cache: Optional[Dict[str, Any]] = None
+    chart_cache_fp: Optional[str] = None
     scenario_df: Optional[pd.DataFrame] = None
     oat_df: Optional[pd.DataFrame] = None
     tornado_df: Optional[pd.DataFrame] = None
@@ -236,20 +238,111 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
     q_grid = np.linspace(0.0, 1.0, 250)
     cdf_x = np.quantile(ni, q_grid)
 
-    # 4. Pre-binned Input Histograms (Yield, Price, Cost)
-    def _prebin(arr: np.ndarray) -> Dict[str, Any]:
+    # 4. Pre-binned Input Histograms + Smooth Gaussian KDE (Yield, Price, Cost)
+    def _prebin_with_kde(arr: np.ndarray) -> Dict[str, Any]:
         vmin, vmax = float(np.min(arr)), float(np.max(arr))
+        mean_v = float(np.mean(arr))
+        med_v = float(np.median(arr))
+        std_v = float(np.std(arr, ddof=1)) if len(arr) > 1 else 0.0
         if vmax <= vmin + 1e-9:
-            return {"x": [vmin], "y": [int(len(arr))], "width": 1.0, "mean": float(np.mean(arr))}
-        cnts, edg = np.histogram(arr, bins=32)
+            return {
+                "x": [vmin],
+                "counts": [int(len(arr))],
+                "density": [1.0],
+                "width": 1.0,
+                "kde_x": [],
+                "kde_y": [],
+                "mean": mean_v,
+                "median": med_v,
+                "std": std_v,
+                "min": vmin,
+                "max": vmax,
+            }
+        q25, q75 = float(np.percentile(arr, 25)), float(np.percentile(arr, 75))
+        iqr_v = q75 - q25
+        if iqr_v > 0 and len(arr) > 1:
+            bw = 2.0 * iqr_v / (len(arr) ** (1.0 / 3.0))
+            nb = int(np.clip(round((vmax - vmin) / max(bw, 1e-6)), 20, 30))
+        else:
+            nb = 24
+        edg = np.linspace(vmin, vmax, nb + 1)
+        cnts, _ = np.histogram(arr, bins=edg)
+        dens, _ = np.histogram(arr, bins=edg, density=True)
         ctrs = 0.5 * (edg[:-1] + edg[1:])
-        return {"x": ctrs.tolist(), "y": cnts.tolist(), "width": float((edg[1] - edg[0]) * 0.9), "mean": float(np.mean(arr))}
+        k_x, k_y = [], []
+        if std_v > 1e-6 and len(arr) >= 20:
+            samp = arr if len(arr) <= 20_000 else arr[np.linspace(0, len(arr) - 1, 20_000, dtype=int)]
+            try:
+                kde_in = gaussian_kde(samp, bw_method="scott")
+                pad_v = 0.02 * (vmax - vmin)
+                g_in = np.linspace(vmin - pad_v, vmax + pad_v, 200)
+                k_x = np.round(g_in, 4).tolist()
+                k_y = kde_in(g_in).tolist()
+            except Exception:
+                pass
+        return {
+            "x": np.round(ctrs, 4).tolist(),
+            "counts": cnts.tolist(),
+            "density": dens.tolist(),
+            "width": float((edg[1] - edg[0]) * 0.92),
+            "kde_x": k_x,
+            "kde_y": k_y,
+            "mean": mean_v,
+            "median": med_v,
+            "std": std_v,
+            "min": vmin,
+            "max": vmax,
+        }
 
-    # 5. Subsampled Gross Revenue vs Net Income scatter (max 2,500 points)
-    sc_n = min(n, 2_500)
-    sc_idx = np.linspace(0, n - 1, sc_n, dtype=int)
-    gr_sc = df["Simulated Gross Revenue"].to_numpy()[sc_idx]
-    ni_sc = ni[sc_idx]
+    # 5. Gross Revenue vs Net Income: Full/High-Density WebGL Scatter + Exact 2D Density Grid (All N)
+    gr_all = df["Simulated Gross Revenue"].to_numpy()
+    cost_all = df["Total Production Cost"].to_numpy()
+    max_scatter = 25_000
+    if n <= max_scatter:
+        sc_idx = np.arange(n, dtype=int)
+    else:
+        # Preserve all negative net-income observations so loss tail is never discarded
+        neg_idx = np.flatnonzero(ni < 0)
+        pos_idx = np.flatnonzero(ni >= 0)
+        if len(neg_idx) >= max_scatter:
+            sc_idx = neg_idx[np.linspace(0, len(neg_idx) - 1, max_scatter, dtype=int)]
+        else:
+            rem = max_scatter - len(neg_idx)
+            pos_pick = pos_idx[np.linspace(0, len(pos_idx) - 1, min(rem, len(pos_idx)), dtype=int)]
+            sc_idx = np.sort(np.concatenate([neg_idx, pos_pick]))
+
+    gr_sc = np.round(gr_all[sc_idx], 2)
+    ni_sc = np.round(ni[sc_idx], 2)
+    cost_sc = np.round(cost_all[sc_idx], 2)
+
+    # Exact 2D histogram over ALL N simulated cycles (for Density View toggle)
+    gr_min, gr_max = float(np.min(gr_all)), float(np.max(gr_all))
+    ni_min, ni_max = float(np.min(ni)), float(np.max(ni))
+    h2_counts, h2_xedges, h2_yedges = np.histogram2d(
+        gr_all,
+        ni,
+        bins=[
+            np.linspace(gr_min, max(gr_max, gr_min + 1.0), 45),
+            np.linspace(ni_min, max(ni_max, ni_min + 1.0), 41),
+        ],
+    )
+    h2_xc = 0.5 * (h2_xedges[:-1] + h2_xedges[1:])
+    h2_yc = 0.5 * (h2_yedges[:-1] + h2_yedges[1:])
+
+    # Exact descriptive OLS reference line over ALL N observations (non-causal)
+    ols_line: Optional[Dict[str, float]] = None
+    if n >= 2 and float(np.std(gr_all)) > 1e-6:
+        slope, intercept = np.polyfit(gr_all, ni, 1)
+        r_val = float(np.corrcoef(gr_all, ni)[0, 1]) if float(np.std(ni)) > 1e-6 else 0.0
+        ols_line = {
+            "x0": gr_min,
+            "x1": gr_max,
+            "y0": float(slope * gr_min + intercept),
+            "y1": float(slope * gr_max + intercept),
+            "slope": float(slope),
+            "intercept": float(intercept),
+            "r": r_val,
+        }
 
     return {
         "histogram": {
@@ -275,13 +368,26 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
             "values": [s.expected_shortfall_5pct, s.p05, s.p10, s.p25, s.median, s.p75, s.p90, s.p95],
         },
         "inputs": {
-            "yield": _prebin(df["Simulated Yield"].to_numpy()),
-            "price": _prebin(df["Simulated Selling Price"].to_numpy()),
-            "cost": _prebin(df["Total Production Cost"].to_numpy()),
+            "yield": _prebin_with_kde(df["Simulated Yield"].to_numpy()),
+            "price": _prebin_with_kde(df["Simulated Selling Price"].to_numpy()),
+            "cost": _prebin_with_kde(cost_all),
         },
         "scatter": {
             "gr": gr_sc.tolist(),
             "ni": ni_sc.tolist(),
+            "cost": cost_sc.tolist(),
+            "total_n": int(n),
+            "displayed_n": int(len(sc_idx)),
+            "gr_min": gr_min,
+            "gr_max": gr_max,
+            "ni_min": ni_min,
+            "ni_max": ni_max,
+            "ols": ols_line,
+            "density2d": {
+                "x": np.round(h2_xc, 2).tolist(),
+                "y": np.round(h2_yc, 2).tolist(),
+                "z": h2_counts.T.astype(int).tolist(),
+            },
         },
     }
 
@@ -335,9 +441,19 @@ def _sim_response_payload(res: SimulationResult) -> Dict[str, Any]:
             "concise_results": concise_results,
             "descriptive_table": s.to_descriptive_table().to_dict(orient="records"),
             "risk_table": s.to_risk_table().to_dict(orient="records"),
-            "charts": _build_chart_payload(res),
+            "charts": _get_cached_chart_payload(res),
         }
     )
+
+
+def _get_cached_chart_payload(res: SimulationResult) -> Dict[str, Any]:
+    fp = res.config.fingerprint()
+    if STATE.chart_cache_fp == fp and STATE.chart_payload_cache is not None:
+        return STATE.chart_payload_cache
+    payload = _build_chart_payload(res)
+    STATE.chart_cache_fp = fp
+    STATE.chart_payload_cache = payload
+    return payload
 
 
 # ----------------------------------------------------------------------
@@ -458,6 +574,7 @@ async def api_convergence(request: Request) -> JSONResponse:
         _clean_json(
             {
                 "is_converged": conv.is_converged,
+                "tolerance_pct": tol,
                 "summary": conv.summary_text,
                 "caution": conv.methodological_caution,
                 "table": conv.table.to_dict(orient="records"),

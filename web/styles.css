@@ -338,9 +338,121 @@ tr:nth-child(even) td { background: #FCF9F2; }
   background: #FFFFFF;
   border: 1px solid var(--border);
   border-radius: 3px;
-  padding: 0.35rem;
+  padding: 0.45rem 0.5rem 0.35rem;
   margin-bottom: 1rem;
   width: 100%;
+  overflow: hidden;
+}
+
+.chart-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.15rem;
+  flex-wrap: wrap;
+}
+
+.chart-toolbar-split {
+  justify-content: space-between;
+  padding-bottom: 0.3rem;
+  border-bottom: 1px solid #EFEBE2;
+  margin-bottom: 0.3rem;
+}
+
+.chart-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.seg-toggle {
+  display: inline-flex;
+  background: #F3EFE6;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.seg-btn {
+  background: transparent;
+  border: none;
+  padding: 0.24rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.seg-btn.active {
+  background: #245B35;
+  color: #FFFFFF;
+  font-weight: 600;
+}
+
+.chart-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.chart-expand-btn {
+  background: transparent;
+  border: 1px solid #DDD6C8;
+  color: var(--muted);
+  font-size: 0.73rem;
+  font-weight: 500;
+  padding: 0.16rem 0.5rem;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.chart-expand-btn:hover {
+  border-color: #245B35;
+  color: #245B35;
+  background: #F6F4EE;
+}
+
+/* Full-Screen Chart Inspection Modal */
+.chart-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(23, 35, 26, 0.58);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+}
+
+.chart-modal-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  width: min(1180px, 96vw);
+  max-height: 92vh;
+  padding: 0.75rem 1rem 1rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.chart-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.4rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #174526;
 }
 
 .map-shell {

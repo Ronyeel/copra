@@ -1,19 +1,25 @@
 /* Copra Risk Analytics — Native Zero-Lag Client (Python Starlette Backend) */
 
 const COLORS = {
-  forest: "#174B25",
-  green: "#467B4D",
-  gold: "#E5AD28",
-  red: "#B84A42",
-  charcoal: "#252525",
-  muted: "#5C5850",
-  border: "#DDD5C5",
-  grid: "#EAE4D7",
+  forest: CopraCharts.THEME.primary,
+  green: CopraCharts.THEME.positive,
+  gold: CopraCharts.THEME.gold,
+  red: CopraCharts.THEME.negative,
+  charcoal: CopraCharts.THEME.text,
+  muted: CopraCharts.THEME.muted,
+  border: CopraCharts.THEME.border,
+  grid: CopraCharts.THEME.grid,
 };
 
-const PLOT_CFG = { responsive: true, displaylogo: false };
+const fmtPHP = CopraCharts.fmtPHP;
+const fmtPct = CopraCharts.fmtPct;
 
 let latestSim = null;
+let renderedViewState = { simId: null, views: new Set() };
+let currentPage = "overview";
+let currentAnalysisTab = "overview";
+let scatterViewMode = "scatter";
+
 let geojsonCache = null;
 let mapInstance = null;
 let mapReady = false;
@@ -21,60 +27,59 @@ let mapHoveredId = null;
 let latestMapData = null;
 let selectedMuni = "daet";
 
-// Formatting helpers
-const fmtPHP = (v, dec = 2) => {
-  if (v === null || v === undefined || Number.isNaN(v)) return "N/A";
-  const sign = v < 0 ? "-" : "";
-  return `${sign}₱${Math.abs(v).toLocaleString("en-PH", { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
-};
-const fmtPct = (p) => (p === null || p === undefined ? "N/A" : `${(p * 100).toFixed(2)}%`);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") CopraCharts.closeChartModal();
+});
 
-function baseLayout(title, xTitle, yTitle, height = 360, curX = false, curY = false, showLegend = true) {
-  return {
-    title: { text: title, font: { size: 13.5, color: COLORS.forest }, x: 0, y: 0.97 },
-    xaxis: {
-      title: { text: xTitle, standoff: 10 },
-      automargin: true,
-      showgrid: false,
-      showline: true,
-      linecolor: COLORS.border,
-      tickprefix: curX ? "₱" : "",
-      tickformat: curX ? ",.0f" : undefined,
-      tickfont: { color: COLORS.muted, size: 11 },
-    },
-    yaxis: {
-      title: { text: yTitle, standoff: 12 },
-      automargin: true,
-      showgrid: true,
-      gridcolor: COLORS.grid,
-      showline: true,
-      linecolor: COLORS.border,
-      tickprefix: curY ? "₱" : "",
-      tickformat: curY ? ",.0f" : undefined,
-      tickfont: { color: COLORS.muted, size: 11 },
-    },
-    height,
-    autosize: true,
-    paper_bgcolor: "#FFFFFF",
-    plot_bgcolor: "#FFFFFF",
-    margin: { l: 78, r: 22, t: showLegend ? 72 : 50, b: 52 },
-    showlegend: showLegend,
-    legend: {
-      orientation: "h",
-      y: 1.13,
-      yanchor: "bottom",
-      x: 0,
-      xanchor: "left",
-      font: { size: 10.5, color: COLORS.muted },
-      bgcolor: "rgba(255,255,255,0)",
-    },
-  };
+// ------------------------------------------------------------------
+// Instant 0ms Navigation + Tab-Aware Lazy Chart Rendering
+// ------------------------------------------------------------------
+function ensureVisibleChartsRendered() {
+  if (!latestSim) return;
+  if (renderedViewState.simId !== latestSim.simulation_id) {
+    renderedViewState = { simId: latestSim.simulation_id, views: new Set() };
+  }
+
+  if (currentPage === "overview" && !renderedViewState.views.has("overview")) {
+    CopraCharts.renderNetIncomeDistribution("chart-overview-dist", latestSim, 365);
+    renderedViewState.views.add("overview");
+  } else if (currentPage === "simulation" && !renderedViewState.views.has("simulation")) {
+    CopraCharts.renderNetIncomeDistribution("chart-sim-dist", latestSim, 355);
+    CopraCharts.renderRunningMeanTrace("chart-sim-trace", latestSim, 355);
+    renderedViewState.views.add("simulation");
+  } else if (currentPage === "analysis") {
+    if (currentAnalysisTab === "overview" && !renderedViewState.views.has("an-overview")) {
+      CopraCharts.renderCdfChart("chart-an-cdf", latestSim, 345);
+      CopraCharts.renderRiskQuantiles("chart-an-quantiles", latestSim, 345);
+      renderedViewState.views.add("an-overview");
+    } else if (currentAnalysisTab === "dist" && !renderedViewState.views.has("an-dist")) {
+      CopraCharts.renderNetIncomeDistribution("chart-an-hist", latestSim, 375);
+      CopraCharts.renderInputDistribution("chart-an-yield", "yield", latestSim, 290);
+      CopraCharts.renderInputDistribution("chart-an-price", "price", latestSim, 290);
+      CopraCharts.renderInputDistribution("chart-an-cost", "cost", latestSim, 290);
+      updateScatterChart();
+      renderedViewState.views.add("an-dist");
+    }
+  }
 }
 
-// ------------------------------------------------------------------
-// Instant 0ms Navigation
-// ------------------------------------------------------------------
+function setScatterView(mode) {
+  scatterViewMode = mode;
+  document.querySelectorAll("#scatter-view-toggle .seg-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.view === mode);
+  });
+  updateScatterChart();
+}
+
+function updateScatterChart() {
+  if (!latestSim) return;
+  const chk = document.getElementById("scatter-trend-chk");
+  const showTrend = chk ? chk.checked : true;
+  CopraCharts.renderGrossRevenueVsNetIncome("chart-an-scatter", latestSim, scatterViewMode, showTrend, 410);
+}
+
 function goPage(page) {
+  currentPage = page;
   document.querySelectorAll(".page").forEach((el) => el.classList.remove("active"));
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.page === page));
   const target = document.getElementById(`page-${page}`);
@@ -89,13 +94,14 @@ function goPage(page) {
     document.getElementById("sim-seed").value = document.getElementById("run-seed").value;
   }
 
-  // Trigger Plotly resize on visible charts
+  // Render active tab charts lazily and resize visible plots
   setTimeout(() => {
+    ensureVisibleChartsRendered();
     document.querySelectorAll(`#page-${page} .js-plotly-plot`).forEach((p) => Plotly.Plots.resize(p));
     if (page === "inputs" && mapInstance && !document.getElementById("inputs-map").classList.contains("hidden")) {
       mapInstance.resize();
     }
-  }, 30);
+  }, 25);
 }
 
 document.querySelectorAll(".nav-btn").forEach((btn) => {
@@ -117,12 +123,16 @@ document.querySelectorAll("#inputs-subtabs .subtab-btn").forEach((btn) => {
 // Analysis Subtabs
 document.querySelectorAll("#analysis-subtabs .subtab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
+    currentAnalysisTab = btn.dataset.atab;
     document.querySelectorAll("#analysis-subtabs .subtab-btn").forEach((b) => b.classList.remove("active"));
     btn.classList.add("active");
     document.querySelectorAll(".atab").forEach((t) => t.classList.add("hidden"));
     const tab = document.getElementById(`atab-${btn.dataset.atab}`);
     tab.classList.remove("hidden");
-    setTimeout(() => tab.querySelectorAll(".js-plotly-plot").forEach((p) => Plotly.Plots.resize(p)), 30);
+    setTimeout(() => {
+      ensureVisibleChartsRendered();
+      tab.querySelectorAll(".js-plotly-plot").forEach((p) => Plotly.Plots.resize(p));
+    }, 25);
   });
 });
 
@@ -203,105 +213,10 @@ function buildConfigPayload() {
 }
 
 // ------------------------------------------------------------------
-// Monte Carlo Execution & Charts
+// Monte Carlo Execution & Charts (Delegated to CopraCharts)
 // ------------------------------------------------------------------
 function metricHTML(label, val, sub, cls = "") {
   return `<div class="metric"><div class="metric-label">${label}</div><div class="metric-val ${cls}">${val}</div><div class="metric-sub">${sub}</div></div>`;
-}
-
-function renderNetIncomeHist(divId, data, height = 385) {
-  const h = data.charts.histogram;
-  const s = data.stats;
-  const lossX = [], lossY = [], posX = [], posY = [];
-  h.centers.forEach((c, i) => {
-    if (c < 0) { lossX.push(c); lossY.push(h.density[i]); }
-    else { posX.push(c); posY.push(h.density[i]); }
-  });
-
-  const traces = [];
-  if (lossX.length) {
-    traces.push({
-      type: "bar",
-      x: lossX,
-      y: lossY,
-      width: h.width,
-      name: `Loss Region (${fmtPct(s.prob_loss)})`,
-      marker: { color: COLORS.red, opacity: 0.48, line: { width: 0 } },
-      hovertemplate: "Net Income: ₱%{x:,.0f}<br>Density: %{y:.2e}<extra></extra>",
-    });
-  }
-  if (posX.length) {
-    traces.push({
-      type: "bar",
-      x: posX,
-      y: posY,
-      width: h.width,
-      name: `Positive Region (${fmtPct(s.prob_positive + s.prob_breakeven)})`,
-      marker: { color: COLORS.forest, opacity: 0.36, line: { width: 0 } },
-      hovertemplate: "Net Income: ₱%{x:,.0f}<br>Density: %{y:.2e}<extra></extra>",
-    });
-  }
-  if (h.kde_x.length) {
-    traces.push({
-      type: "scatter",
-      mode: "lines",
-      x: h.kde_x,
-      y: h.kde_y,
-      name: "Gaussian KDE",
-      line: { color: "#12391D", width: 2.6, shape: "spline", smoothing: 0.6 },
-      fill: "tozeroy",
-      fillcolor: "rgba(23, 75, 37, 0.05)",
-      hovertemplate: "Net Income: ₱%{x:,.0f}<br>KDE Density: %{y:.2e}<extra></extra>",
-    });
-  }
-
-  const layout = baseLayout("Net Income Probability Distribution", "Net Income (PHP / cycle)", "Probability Density", height, true, false, true);
-  layout.bargap = 0.04;
-  layout.yaxis.tickformat = ".1e";
-  layout.yaxis.nticks = 5;
-  if (h.max_density && h.max_density > 0) {
-    layout.yaxis.range = [0, h.max_density * 1.18];
-  }
-
-  layout.shapes = [
-    { type: "line", x0: 0, x1: 0, y0: 0, y1: 1, yref: "paper", line: { color: COLORS.charcoal, width: 1.4, dash: "dash" } },
-    { type: "line", x0: s.mean, x1: s.mean, y0: 0, y1: 1, yref: "paper", line: { color: "#C98E10", width: 1.8 } },
-    { type: "line", x0: s.median, x1: s.median, y0: 0, y1: 1, yref: "paper", line: { color: COLORS.green, width: 1.5, dash: "dot" } },
-  ];
-
-  // Staggered annotations positioned in headroom above the distribution curve
-  const meanRight = s.mean >= s.median;
-  layout.annotations = [
-    {
-      x: 0, y: 0.98, yref: "paper", text: "Break-Even (₱0)", showarrow: false,
-      xanchor: "left", xshift: 5, bgcolor: "rgba(255,255,255,0.88)", font: { size: 10, color: COLORS.charcoal },
-    },
-    {
-      x: s.mean, y: 0.98, yref: "paper", text: `Mean: ${fmtPHP(s.mean, 0)}`, showarrow: false,
-      xanchor: meanRight ? "left" : "right", xshift: meanRight ? 6 : -6,
-      bgcolor: "rgba(255,255,255,0.9)", font: { size: 10.5, color: "#9A6B12" },
-    },
-    {
-      x: s.median, y: 0.89, yref: "paper", text: `Median: ${fmtPHP(s.median, 0)}`, showarrow: false,
-      xanchor: meanRight ? "right" : "left", xshift: meanRight ? -6 : 6,
-      bgcolor: "rgba(255,255,255,0.9)", font: { size: 10, color: COLORS.green },
-    },
-  ];
-  Plotly.newPlot(divId, traces, layout, PLOT_CFG);
-}
-
-function renderRunningMean(divId, data, height = 350) {
-  const rm = data.charts.running_mean;
-  const traces = [
-    {
-      type: "scatter", mode: "lines", fill: "toself", fillcolor: "rgba(229,173,40,0.22)",
-      line: { color: "transparent" }, hoverinfo: "skip", name: "95% MCSE Band",
-      x: [...rm.x, ...rm.x.slice().reverse()], y: [...rm.upper, ...rm.lower.slice().reverse()],
-    },
-    { type: "scatter", mode: "lines", x: rm.x, y: rm.mean, name: "Running Mean", line: { color: COLORS.forest, width: 2 } },
-  ];
-  const layout = baseLayout("Monte Carlo Running Mean Trace", "Iteration (N)", "Mean Net Income (PHP)", height, false, true, true);
-  Plotly.newPlot(divId, traces, layout, PLOT_CFG);
 }
 
 function renderConciseResultsTable(containerId, rows) {
@@ -327,6 +242,7 @@ function copyResultsLatex() {
 
 function renderSimulationEverywhere(data) {
   latestSim = data;
+  renderedViewState = { simId: data.simulation_id, views: new Set() };
   const s = data.stats;
   const cards =
     metricHTML("Expected Net Income", fmtPHP(s.mean), `MCSE: ±${fmtPHP(s.mcse)}`, s.mean >= 0 ? "pos" : "neg") +
@@ -338,57 +254,24 @@ function renderSimulationEverywhere(data) {
   document.getElementById("overview-empty").classList.add("hidden");
   document.getElementById("overview-results").classList.remove("hidden");
   document.getElementById("overview-metrics").innerHTML = cards;
-  renderNetIncomeHist("chart-overview-dist", data, 350);
 
   // Simulation page
   document.getElementById("sim-output").classList.remove("hidden");
   document.getElementById("sim-metrics").innerHTML = cards;
-  renderNetIncomeHist("chart-sim-dist", data, 340);
-  renderRunningMean("chart-sim-trace", data, 340);
 
   // Analysis page
   document.getElementById("analysis-empty").classList.add("hidden");
   document.getElementById("analysis-content").classList.remove("hidden");
   document.getElementById("an-metrics").innerHTML = cards;
-
-  // CDF
-  const cdf = data.charts.cdf;
-  const cdfLayout = baseLayout("Cumulative Income Probability (CDF)", "Net Income (PHP)", "Cumulative Probability (%)", 330, true, false, false);
-  cdfLayout.yaxis.range = [0, 102];
-  cdfLayout.yaxis.ticksuffix = "%";
-  cdfLayout.shapes = [{ type: "line", x0: 0, x1: 0, y0: 0, y1: 100, line: { color: COLORS.red, width: 1.4, dash: "dash" } }];
-  Plotly.newPlot("chart-an-cdf", [
-    { type: "scatter", mode: "lines", x: cdf.x, y: cdf.y, fill: "tozeroy", fillcolor: "rgba(23,75,37,0.08)", line: { color: COLORS.forest, width: 2 } },
-    { type: "scatter", mode: "markers+text", x: [0], y: [s.prob_loss * 100], marker: { color: COLORS.red, size: 8 }, text: [`  P(Loss) ${fmtPct(s.prob_loss)}`], textposition: "middle right" },
-  ], cdfLayout, PLOT_CFG);
-
-  // Quantiles
-  const q = data.charts.quantiles;
-  const qColors = q.values.map((v, i) => (v < 0 ? COLORS.red : (q.labels[i] === "Median" ? COLORS.gold : COLORS.green)));
-  Plotly.newPlot("chart-an-quantiles", [{
-    type: "bar", x: q.labels, y: q.values, marker: { color: qColors },
-    text: q.values.map((v) => fmtPHP(v, 0)), textposition: "outside",
-  }], baseLayout("Net Income Risk Quantiles", "Percentile", "Net Income (PHP)", 330, false, true, false), PLOT_CFG);
-
   renderConciseResultsTable("tbl-concise", data.concise_results);
-
-  // Income Distribution tab charts
-  renderNetIncomeHist("chart-an-hist", data, 370);
-  const inp = data.charts.inputs;
-  Plotly.newPlot("chart-an-yield", [{ type: "bar", x: inp.yield.x, y: inp.yield.y, width: inp.yield.width, marker: { color: COLORS.green } }], baseLayout("Copra Yield", "kg / cycle", "Cycles", 270, false, false, false), PLOT_CFG);
-  Plotly.newPlot("chart-an-price", [{ type: "bar", x: inp.price.x, y: inp.price.y, width: inp.price.width, marker: { color: COLORS.forest } }], baseLayout("Farmgate Price", "PHP / kg", "Cycles", 270, true, false, false), PLOT_CFG);
-  Plotly.newPlot("chart-an-cost", [{ type: "bar", x: inp.cost.x, y: inp.cost.y, width: inp.cost.width, marker: { color: COLORS.muted } }], baseLayout("Production Cost", "PHP / cycle", "Cycles", 270, true, false, false), PLOT_CFG);
-
-  const sc = data.charts.scatter;
-  Plotly.newPlot("chart-an-scatter", [{
-    type: "scattergl", mode: "markers", x: sc.gr, y: sc.ni,
-    marker: { size: 4, opacity: 0.5, color: sc.ni.map((v) => (v < 0 ? COLORS.red : COLORS.forest)) },
-  }], baseLayout("Gross Revenue vs. Net Income", "Gross Revenue (PHP)", "Net Income (PHP)", 330, true, true, false), PLOT_CFG);
 
   // Export page
   document.getElementById("export-empty").classList.add("hidden");
   document.getElementById("export-ready").classList.remove("hidden");
   document.getElementById("export-meta").innerHTML = `<strong>Active Run:</strong> ${data.simulation_id} · ${s.n_iterations.toLocaleString()} iterations · Seed ${data.config.seed} · Mean: ${fmtPHP(s.mean)}`;
+
+  // Render only charts for the currently visible page/tab immediately; others render lazily on tab switch
+  ensureVisibleChartsRendered();
 }
 
 async function runSimulation() {
@@ -426,16 +309,7 @@ async function runScenarios() {
 
   document.getElementById("scen-results").classList.remove("hidden");
   const rows = data.rows;
-  const names = rows.map((r) => r.Scenario);
-  Plotly.newPlot("chart-scen-mean", [
-    { type: "bar", name: "Mean", x: names, y: rows.map((r) => r["Mean Net Income"]), marker: { color: COLORS.forest } },
-    { type: "scatter", mode: "lines+markers", name: "5th Pct", x: names, y: rows.map((r) => r["5th Percentile"]), line: { color: COLORS.red, dash: "dot" } },
-  ], baseLayout("Expected Net Income by Scenario", "", "PHP / cycle", 340, false, true, true), PLOT_CFG);
-
-  Plotly.newPlot("chart-scen-loss", [{
-    type: "bar", x: names, y: rows.map((r) => r["Probability of Financial Loss"] * 100), marker: { color: COLORS.red },
-    text: rows.map((r) => `${(r["Probability of Financial Loss"] * 100).toFixed(1)}%`), textposition: "outside",
-  }], baseLayout("Financial Loss Probability", "", "Loss (%)", 340, false, false, false), PLOT_CFG);
+  CopraCharts.renderScenarioComparison("chart-scen-mean", "chart-scen-loss", rows);
 
   document.getElementById("tbl-scen").innerHTML = `<table><thead><tr><th>Scenario</th><th>Mean NI</th><th>Median NI</th><th>Std Dev</th><th>P(Loss)</th><th>5th Pct</th><th>95th Pct</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r.Scenario}</td><td>${fmtPHP(r["Mean Net Income"])}</td><td>${fmtPHP(r["Median Net Income"])}</td><td>${fmtPHP(r["Standard Deviation"])}</td><td>${fmtPct(r["Probability of Financial Loss"])}</td><td>${fmtPHP(r["5th Percentile"])}</td><td>${fmtPHP(r["95th Percentile"])}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -454,18 +328,7 @@ async function runSensitivity() {
   if (!res.ok) return alert(data.error);
 
   document.getElementById("sens-results").classList.remove("hidden");
-  const tor = data.tornado;
-  Plotly.newPlot("chart-sens-tornado", [
-    { type: "bar", orientation: "h", name: `-${swing}%`, y: tor.map((r) => r["Input Variable"]), x: tor.map((r) => r["Low Delta"]), marker: { color: COLORS.red } },
-    { type: "bar", orientation: "h", name: `+${swing}%`, y: tor.map((r) => r["Input Variable"]), x: tor.map((r) => r["High Delta"]), marker: { color: COLORS.forest } },
-  ], Object.assign(baseLayout("Tornado Sensitivity Chart", "Change vs. Baseline (PHP)", "", 340, true, false, true), { barmode: "overlay" }), PLOT_CFG);
-
-  const hm = data.heatmap;
-  Plotly.newPlot("chart-sens-heatmap", [{
-    type: "heatmap", x: hm.x, y: hm.y, z: hm.z_mean, zmid: 0,
-    colorscale: [[0, "#C96A6A"], [0.5, "#FBF5E9"], [1, "#467B4D"]],
-    text: hm.z_mean.map((row) => row.map((v) => fmtPHP(v, 0))), texttemplate: "%{text}", showscale: false,
-  }], baseLayout("Combined Yield × Price Mean Net Income", "", "", 340, false, false, false), PLOT_CFG);
+  CopraCharts.renderSensitivityCharts("chart-sens-tornado", "chart-sens-heatmap", data, swing);
 
   document.getElementById("tbl-corr").innerHTML = `<table><thead><tr><th>Input Variable</th><th>Spearman (rho)</th><th>Pearson (r)</th><th>Note</th></tr></thead><tbody>${data.correlation.map((r) => `<tr><td>${r["Input Variable"]}</td><td>${r["Spearman Rank Correlation (rho)"].toFixed(4)}</td><td>${r["Pearson Correlation (r)"].toFixed(4)}</td><td class="muted">${r.Note}</td></tr>`).join("")}</tbody></table>`;
 }
@@ -488,22 +351,7 @@ async function runConvergence() {
   document.getElementById("conv-results").classList.remove("hidden");
   document.getElementById("conv-banner").textContent = data.summary;
   const rows = data.table;
-  const ns = rows.map((r) => r["Iterations (N)"]);
-
-  const l1 = baseLayout("Mean Net Income Stability", "Iterations (log)", "Mean (PHP)", 320, false, true, false);
-  l1.xaxis.type = "log";
-  Plotly.newPlot("chart-conv-mean", [{
-    type: "scatter", mode: "lines+markers", x: ns, y: rows.map((r) => r["Mean Net Income"]),
-    error_y: { type: "data", array: rows.map((r) => 1.96 * r["Monte Carlo Standard Error (MCSE)"]), visible: true, color: COLORS.gold },
-    line: { color: COLORS.forest, width: 2 },
-  }], l1, PLOT_CFG);
-
-  const l2 = baseLayout("MCSE Decay", "Iterations (log)", "MCSE (PHP)", 320, false, true, false);
-  l2.xaxis.type = "log";
-  Plotly.newPlot("chart-conv-mcse", [{
-    type: "scatter", mode: "lines+markers", x: ns, y: rows.map((r) => r["Monte Carlo Standard Error (MCSE)"]),
-    line: { color: COLORS.red, width: 2 },
-  }], l2, PLOT_CFG);
+  CopraCharts.renderConvergenceCharts("chart-conv-mean", "chart-conv-mcse", data);
 
   document.getElementById("tbl-conv").innerHTML = `<table><thead><tr><th>N</th><th>Mean NI</th><th>Std Dev</th><th>P(Loss)</th><th>MCSE</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${r["Iterations (N)"].toLocaleString()}</td><td>${fmtPHP(r["Mean Net Income"])}</td><td>${fmtPHP(r["Standard Deviation"])}</td><td>${fmtPct(r["Probability of Financial Loss"])}</td><td>${fmtPHP(r["Monte Carlo Standard Error (MCSE)"])}</td></tr>`).join("")}</tbody></table>`;
 
@@ -673,13 +521,7 @@ async function selectMunicipality(muniId) {
 
   if (d.annual_prices && d.annual_prices.years.length >= 2) {
     document.getElementById("muni-trend-wrap").classList.remove("hidden");
-    const tl = baseLayout(`${d.name} — Annual Price Trend`, "Year", "Price", 215, false, false, false);
-    tl.xaxis.dtick = 1;
-    Plotly.newPlot("chart-muni-trend", [{
-      type: "scatter", mode: "lines+markers", connectgaps: false,
-      x: d.annual_prices.years, y: d.annual_prices.prices,
-      line: { color: COLORS.forest, width: 2 }, marker: { color: COLORS.gold, size: 6 },
-    }], tl, PLOT_CFG);
+    CopraCharts.renderMunicipalPriceTrend("chart-muni-trend", d.name, d.annual_prices);
   } else {
     document.getElementById("muni-trend-wrap").classList.add("hidden");
   }

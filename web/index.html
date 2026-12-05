@@ -42,7 +42,10 @@
       </div>
       <div id="overview-results" class="hidden">
         <div class="grid-4" id="overview-metrics"></div>
-        <div class="chart-box"><div id="chart-overview-dist"></div></div>
+        <div class="chart-box">
+          <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-overview-dist')" title="Expand chart">Expand</button></div>
+          <div id="chart-overview-dist"></div>
+        </div>
         <button class="btn btn-primary" onclick="goPage('analysis')">View Full Analysis</button>
       </div>
     </section>
@@ -192,8 +195,14 @@
       <div id="sim-output" class="hidden">
         <div class="grid-4" id="sim-metrics"></div>
         <div class="grid-2">
-          <div class="chart-box"><div id="chart-sim-dist"></div></div>
-          <div class="chart-box"><div id="chart-sim-trace"></div></div>
+          <div class="chart-box">
+            <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sim-dist')" title="Expand chart">Expand</button></div>
+            <div id="chart-sim-dist"></div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sim-trace')" title="Expand chart">Expand</button></div>
+            <div id="chart-sim-trace"></div>
+          </div>
         </div>
         <button class="btn btn-secondary" onclick="goPage('analysis')">Open Analysis</button>
       </div>
@@ -221,8 +230,14 @@
         <div id="atab-overview" class="atab">
           <div class="grid-4" id="an-metrics"></div>
           <div class="grid-2">
-            <div class="chart-box"><div id="chart-an-cdf"></div></div>
-            <div class="chart-box"><div id="chart-an-quantiles"></div></div>
+            <div class="chart-box">
+              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-cdf')" title="Expand chart">Expand</button></div>
+              <div id="chart-an-cdf"></div>
+            </div>
+            <div class="chart-box">
+              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-quantiles')" title="Expand chart">Expand</button></div>
+              <div id="chart-an-quantiles"></div>
+            </div>
           </div>
           <div class="panel">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.55rem;">
@@ -235,21 +250,54 @@
         </div>
 
         <div id="atab-dist" class="atab hidden">
-          <div class="chart-box"><div id="chart-an-hist"></div></div>
-          <div class="grid-3">
-            <div class="chart-box"><div id="chart-an-yield"></div></div>
-            <div class="chart-box"><div id="chart-an-price"></div></div>
-            <div class="chart-box"><div id="chart-an-cost"></div></div>
+          <div class="chart-box">
+            <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-hist')" title="Expand chart">Expand</button></div>
+            <div id="chart-an-hist"></div>
           </div>
-          <div class="chart-box"><div id="chart-an-scatter"></div></div>
+          <div class="grid-3">
+            <div class="chart-box">
+              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-yield')" title="Expand chart">Expand</button></div>
+              <div id="chart-an-yield"></div>
+            </div>
+            <div class="chart-box">
+              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-price')" title="Expand chart">Expand</button></div>
+              <div id="chart-an-price"></div>
+            </div>
+            <div class="chart-box">
+              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-cost')" title="Expand chart">Expand</button></div>
+              <div id="chart-an-cost"></div>
+            </div>
+          </div>
+          <div class="chart-box">
+            <div class="chart-toolbar chart-toolbar-split">
+              <div class="chart-controls">
+                <div class="seg-toggle" id="scatter-view-toggle">
+                  <button class="seg-btn active" data-view="scatter" onclick="setScatterView('scatter')">Individual Observations</button>
+                  <button class="seg-btn" data-view="density" onclick="setScatterView('density')">2D Density View</button>
+                </div>
+                <label class="chart-check">
+                  <input type="checkbox" id="scatter-trend-chk" checked onchange="updateScatterChart()" />
+                  <span>Linear Reference</span>
+                </label>
+              </div>
+              <button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-scatter')" title="Expand chart">Expand</button>
+            </div>
+            <div id="chart-an-scatter"></div>
+          </div>
         </div>
 
         <div id="atab-scenarios" class="atab hidden">
           <div style="margin-bottom:0.8rem;"><button class="btn btn-primary" id="btn-run-scen" onclick="runScenarios()">Run 6 Scenarios</button></div>
           <div id="scen-results" class="hidden">
             <div class="grid-2">
-              <div class="chart-box"><div id="chart-scen-mean"></div></div>
-              <div class="chart-box"><div id="chart-scen-loss"></div></div>
+              <div class="chart-box">
+                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-scen-mean')" title="Expand chart">Expand</button></div>
+                <div id="chart-scen-mean"></div>
+              </div>
+              <div class="chart-box">
+                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-scen-loss')" title="Expand chart">Expand</button></div>
+                <div id="chart-scen-loss"></div>
+              </div>
             </div>
             <div class="panel"><h2>Scenario Comparison</h2><div class="table-wrap" id="tbl-scen"></div></div>
           </div>
@@ -262,8 +310,14 @@
           </div>
           <div id="sens-results" class="hidden">
             <div class="grid-2">
-              <div class="chart-box"><div id="chart-sens-tornado"></div></div>
-              <div class="chart-box"><div id="chart-sens-heatmap"></div></div>
+              <div class="chart-box">
+                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sens-tornado')" title="Expand chart">Expand</button></div>
+                <div id="chart-sens-tornado"></div>
+              </div>
+              <div class="chart-box">
+                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sens-heatmap')" title="Expand chart">Expand</button></div>
+                <div id="chart-sens-heatmap"></div>
+              </div>
             </div>
             <div class="panel"><h2>Rank & Linear Correlations</h2><div class="table-wrap" id="tbl-corr"></div></div>
           </div>
@@ -278,8 +332,14 @@
           <div id="conv-results" class="hidden">
             <div id="conv-banner" class="notice ok"></div>
             <div class="grid-2">
-              <div class="chart-box"><div id="chart-conv-mean"></div></div>
-              <div class="chart-box"><div id="chart-conv-mcse"></div></div>
+              <div class="chart-box">
+                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-conv-mean')" title="Expand chart">Expand</button></div>
+                <div id="chart-conv-mean"></div>
+              </div>
+              <div class="chart-box">
+                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-conv-mcse')" title="Expand chart">Expand</button></div>
+                <div id="chart-conv-mcse"></div>
+              </div>
             </div>
             <div class="panel"><h2>Convergence Checkpoints</h2><div class="table-wrap" id="tbl-conv"></div></div>
             <div class="panel"><h2>Verification & Validation</h2><div id="verif-summary"></div></div>
@@ -326,6 +386,18 @@
     </section>
   </main>
 
+  <!-- Full-Screen Chart Inspection Modal -->
+  <div id="chart-modal" class="chart-modal hidden" onclick="if(event.target===this) CopraCharts.closeChartModal()">
+    <div class="chart-modal-card">
+      <div class="chart-modal-head">
+        <span>Detailed Chart Inspection</span>
+        <button class="chart-expand-btn" onclick="CopraCharts.closeChartModal()">Close (Esc)</button>
+      </div>
+      <div id="chart-modal-plot"></div>
+    </div>
+  </div>
+
+  <script src="/static/charts.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

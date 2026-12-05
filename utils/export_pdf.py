@@ -20,12 +20,19 @@ from __future__ import annotations
 
 from io import BytesIO
 from typing import Any, Dict, List, Optional
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    _HAS_MATPLOTLIB = True
+except ImportError:
+    _HAS_MATPLOTLIB = False
+
+from reportlab.graphics.charts.barcharts import VerticalBarChart
+from reportlab.graphics.shapes import Drawing, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
@@ -51,6 +58,30 @@ LIGHT_BG = colors.HexColor("#F3F6F4")
 BORDER_GRAY = colors.HexColor("#CBD5E1")
 TEXT_DARK = colors.HexColor("#1F2937")
 TEXT_MUTED = colors.HexColor("#4B5563")
+
+
+def _make_distribution_flowable(sim_result: SimulationResult):
+    """Return a Matplotlib PNG Image if available, or a lightweight ReportLab vector histogram."""
+    ni = sim_result.dataframe["Net Income"].to_numpy()
+    if _HAS_MATPLOTLIB:
+        return Image(_make_distribution_figure(sim_result), width=7.1 * inch, height=2.68 * inch)
+
+    counts, edges = np.histogram(ni, bins=24)
+    d = Drawing(510, 175)
+    d.add(String(10, 160, "Simulated Net Income Distribution (Frequency)", fontName="Helvetica-Bold", fontSize=9.5, fillColor=DARK_GREEN))
+    bc = VerticalBarChart()
+    bc.x = 45
+    bc.y = 25
+    bc.height = 125
+    bc.width = 450
+    bc.data = [counts.tolist()]
+    bc.bars[0].fillColor = DARK_GREEN
+    bc.valueAxis.valueMin = 0
+    bc.categoryAxis.categoryNames = [f"{int(e/1000)}k" if i % 4 == 0 else "" for i, e in enumerate(edges[:-1])]
+    bc.categoryAxis.labels.fontSize = 7
+    bc.valueAxis.labels.fontSize = 7
+    d.add(bc)
+    return d
 
 
 def _make_distribution_figure(sim_result: SimulationResult) -> BytesIO:
@@ -290,8 +321,7 @@ def generate_pdf_report(
 
     # 6. Simulation Results (Plot)
     story.append(Paragraph("5. Simulation Results Visualization", h2_style))
-    img_buf = _make_distribution_figure(sim_result)
-    story.append(Image(img_buf, width=7.1 * inch, height=2.68 * inch))
+    story.append(_make_distribution_flowable(sim_result))
     story.append(
         Paragraph(
             "Figure 1. Simulated Net Income distribution (left) highlighting financial loss region (NI < 0) "
