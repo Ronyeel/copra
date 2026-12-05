@@ -217,3 +217,136 @@ def run_scenario_analysis(
         )
 
     return pd.DataFrame(rows), results
+
+
+def run_yield_cost_benchmarks(
+    price_pool: np.ndarray,
+    yields: Tuple[float, ...] = (700.0, 2_800.0),
+    costs: Tuple[float, ...] = (16_000.0, 20_000.0, 24_000.0),
+    n_iterations: int = 10_000,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Run Paper Table III yield x cost empirical benchmarks with common price draws."""
+    prices = np.asarray(price_pool, dtype=float)
+    prices = prices[np.isfinite(prices) & (prices > 0)]
+    if prices.size == 0:
+        raise ValueError("Empirical price pool must contain at least one positive price.")
+
+    rows = []
+    for y_val in yields:
+        for c_val in costs:
+            cfg = SimulationConfig(
+                n_iterations=n_iterations,
+                seed=seed,
+                yield_dist=DistributionSpec(
+                    variable_name="Marketable Copra Yield (kg/cycle)",
+                    dist_type="fixed",
+                    params={"value": float(y_val)},
+                    basis="scenario",
+                ),
+                price_dist=DistributionSpec(
+                    variable_name="Farmgate Selling Price (PHP/kg)",
+                    dist_type="empirical",
+                    params={"data": prices.tolist()},
+                    basis="historical",
+                    enforce_positive=True,
+                ),
+                cost_mode="total",
+                total_cost_dist=DistributionSpec(
+                    variable_name="Total Production Cost (PHP/cycle)",
+                    dist_type="fixed",
+                    params={"value": float(c_val)},
+                    basis="scenario",
+                ),
+            )
+            res = run_monte_carlo_simulation(cfg)
+            st = res.stats
+            be_price = float(c_val / y_val)
+            exact_ni = y_val * prices - c_val
+            exact_loss = float(np.mean(exact_ni < 0.0))
+            exact_mean = float(np.mean(exact_ni))
+            rows.append(
+                {
+                    "Yield (kg/cycle)": float(y_val),
+                    "Cost (PHP)": float(c_val),
+                    "Break-Even (PHP/kg)": be_price,
+                    "Mean NI (PHP)": st.mean,
+                    "Exact Mean NI (PHP)": exact_mean,
+                    "P5 (PHP)": st.p05,
+                    "P95 (PHP)": st.p95,
+                    "MC Loss (%)": st.prob_loss * 100.0,
+                    "Exact Loss (%)": exact_loss * 100.0,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def run_pool_sensitivity(
+    price_df: pd.DataFrame,
+    muni_col: str = "municipality",
+    year_col: str = "year",
+    price_col: str = "copra_price",
+    yield_kg: float = 700.0,
+    n_iterations: int = 10_000,
+    seed: int = 42,
+) -> pd.DataFrame:
+    """Run Paper Table IV sensitivity checks across empirical municipal price pools."""
+    df = price_df.copy()
+    df[price_col] = pd.to_numeric(df[price_col], errors="coerce")
+    df[year_col] = pd.to_numeric(df[year_col], errors="coerce")
+    df = df.dropna(subset=[price_col])
+    df = df[df[price_col] > 0]
+
+    sv_mask = df[muni_col].astype(str).str.lower().str.contains("san vicente") & (df[year_col] == 2021)
+    pools = [
+        ("Full 2016–2025", df[price_col].to_numpy(dtype=float), 20_000.0),
+        ("Excl. San Vicente 2021 Outlier", df.loc[~sv_mask, price_col].to_numpy(dtype=float), 20_000.0),
+        ("Pre-2025 (2016–2024)", df.loc[df[year_col] <= 2024, price_col].to_numpy(dtype=float), 20_000.0),
+        ("Recent Window (2021–2025)", df.loc[df[year_col] >= 2021, price_col].to_numpy(dtype=float), 20_000.0),
+        ("Pre-2025 (2016–2024)", df.loc[df[year_col] <= 2024, price_col].to_numpy(dtype=float), 24_000.0),
+        ("Recent Window (2021–2025)", df.loc[df[year_col] >= 2021, price_col].to_numpy(dtype=float), 24_000.0),
+    ]
+
+    rows = []
+    for label, arr, cost_val in pools:
+        if arr.size == 0:
+            continue
+        cfg = SimulationConfig(
+            n_iterations=n_iterations,
+            seed=seed,
+            yield_dist=DistributionSpec(
+                variable_name="Marketable Copra Yield (kg/cycle)",
+                dist_type="fixed",
+                params={"value": float(yield_kg)},
+                basis="scenario",
+            ),
+            price_dist=DistributionSpec(
+                variable_name="Farmgate Selling Price (PHP/kg)",
+                dist_type="empirical",
+                params={"data": arr.tolist()},
+                basis="historical",
+                enforce_positive=True,
+            ),
+            cost_mode="total",
+            total_cost_dist=DistributionSpec(
+                variable_name="Total Production Cost (PHP/cycle)",
+                dist_type="fixed",
+                params={"value": float(cost_val)},
+                basis="scenario",
+            ),
+        )
+        res = run_monte_carlo_simulation(cfg)
+        st = res.stats
+        exact_loss = float(np.mean((yield_kg * arr - cost_val) < 0.0))
+        rows.append(
+            {
+                "Price Pool": f"{label} (n={arr.size})",
+                "Observations (n)": int(arr.size),
+                "Cost (PHP)": float(cost_val),
+                "Mean NI (PHP)": st.mean,
+                "Std Dev (PHP)": st.std,
+                "MC Loss (%)": st.prob_loss * 100.0,
+                "Exact Loss (%)": exact_loss * 100.0,
+            }
+        )
+    return pd.DataFrame(rows)

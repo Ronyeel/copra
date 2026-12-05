@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
+from io import BytesIO
 
 from core.simulation import SimulationConfig
 from data.importer import list_excel_sheets, read_uploaded_table
@@ -405,3 +406,90 @@ def transfer_municipality_to_config(
     _, populated = apply_municipality_data_to_config(summary, cfg)
     session_state["active_muni_id"] = summary.muni_id
     return populated
+
+
+def summarize_exported_simulation_excel(file_bytes: bytes, filename: str) -> Optional[Dict[str, Any]]:
+    """Detect and summarize a workbook created by `export_simulation_excel`.
+
+    The parser uses the exported raw simulation worksheet as the source of truth for
+    mean/std inputs. It also reads the summary worksheet for iterations and seed.
+    """
+    if not str(filename).lower().endswith((".xlsx", ".xls")):
+        return None
+
+    try:
+        xl = pd.ExcelFile(BytesIO(file_bytes), engine="openpyxl" if str(filename).lower().endswith(".xlsx") else None)
+        sheets = list(xl.sheet_names)
+        if "Raw Simulation Results" not in sheets:
+            return None
+
+        raw = pd.read_excel(xl, sheet_name="Raw Simulation Results", header=3)
+        if raw.empty:
+            return None
+
+        def stats_for(column: str) -> Optional[Dict[str, float]]:
+            if column not in raw.columns:
+                return None
+            values = pd.to_numeric(raw[column], errors="coerce").dropna()
+            if values.empty:
+                return None
+            mean = float(values.mean())
+            std = float(values.std(ddof=0))
+            if not np.isfinite(mean) or not np.isfinite(std):
+                return None
+            return {"mean": mean, "std": max(std, 0.0), "min": float(values.min()), "max": float(values.max())}
+
+        yield_stats = stats_for("Simulated Yield")
+        price_stats = stats_for("Simulated Selling Price")
+        if yield_stats is None or price_stats is None:
+            return None
+
+        cost_columns = {
+            "labor": "Simulated Labor Cost",
+            "harvesting": "Simulated Harvesting Cost",
+            "drying": "Simulated Drying Cost",
+            "transportation": "Simulated Transportation Cost",
+            "other": "Simulated Other Costs",
+        }
+        itemized = {key: stats_for(col) for key, col in cost_columns.items()}
+        itemized = {key: value for key, value in itemized.items() if value is not None}
+
+        if itemized:
+            cost_mode = "itemized"
+            total_stats = None
+        else:
+            cost_mode = "total"
+            total_stats = stats_for("Total Production Cost")
+
+        n_iterations = int(len(raw))
+        seed = 42
+        if "Simulation Summary" in sheets:
+            summary = pd.read_excel(xl, sheet_name="Simulation Summary", header=3)
+            for row in summary.iloc[:, :2].itertuples(index=False, name=None):
+                if len(row) >= 2:
+                    label = str(row[0]).strip()
+                    if label == "Number of Iterations (N)":
+                        try:
+                            n_iterations = int(float(row[1]))
+                        except (TypeError, ValueError):
+                            pass
+                    if label == "Random Seed":
+                        try:
+                            seed = int(float(row[1]))
+                        except (TypeError, ValueError):
+                            pass
+
+        net_income_stats = stats_for("Net Income")
+        return {
+            "cost_mode": cost_mode,
+            "n_iterations": max(1000, min(n_iterations, 1_000_000)),
+            "seed": seed,
+            "yield": yield_stats,
+            "price": price_stats,
+            "itemized": itemized,
+            "total_cost": total_stats,
+            "net_income": net_income_stats,
+            "raw_rows": int(len(raw)),
+        }
+    except Exception:
+        return None

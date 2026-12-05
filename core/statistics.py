@@ -57,6 +57,7 @@ class SimulationStatistics:
     kurtosis: float
     mean_gross_revenue: float = 0.0
     mean_production_cost: float = 0.0
+    breakeven_price: float = 0.0
 
     def to_descriptive_table(self) -> pd.DataFrame:
         """Return Descriptive Statistics table."""
@@ -87,6 +88,7 @@ class SimulationStatistics:
             ("Expected Shortfall (Lower 5% Outcomes)", self.expected_shortfall_5pct, "PHP/cycle"),
             ("Mean Gross Revenue", self.mean_gross_revenue, "PHP/cycle"),
             ("Mean Production Cost", self.mean_production_cost, "PHP/cycle"),
+            ("Break-Even Selling Price", self.breakeven_price, "PHP/kg"),
             ("Monte Carlo Standard Error (MCSE = SD / sqrt(N))", self.mcse, "PHP/cycle"),
             (f"{ci_pct}% CI of Estimated Mean (Lower Bound)", self.ci_lower, "PHP/cycle"),
             (f"{ci_pct}% CI of Estimated Mean (Upper Bound)", self.ci_upper, "PHP/cycle"),
@@ -115,6 +117,7 @@ class SimulationStatistics:
             ("Expected Shortfall (Lower 5% Outcomes)", self.expected_shortfall_5pct, "PHP/cycle"),
             ("Mean Gross Revenue", self.mean_gross_revenue, "PHP/cycle"),
             ("Mean Production Cost", self.mean_production_cost, "PHP/cycle"),
+            ("Break-Even Selling Price", self.breakeven_price, "PHP/kg"),
             ("Monte Carlo Standard Error (MCSE)", self.mcse, "PHP/cycle"),
             (f"{ci_pct}% CI of Mean (Lower Bound)", self.ci_lower, "PHP/cycle"),
             (f"{ci_pct}% CI of Mean (Upper Bound)", self.ci_upper, "PHP/cycle"),
@@ -129,6 +132,7 @@ def compute_simulation_statistics(
     confidence_level: float = 0.95,
     gross_revenue: np.ndarray | None = None,
     total_cost: np.ndarray | None = None,
+    yield_arr: np.ndarray | None = None,
 ) -> SimulationStatistics:
     """Compute all 16+ required statistical measures from simulated Net Income array."""
     arr = np.asarray(net_income, dtype=float)
@@ -173,6 +177,8 @@ def compute_simulation_statistics(
 
     mean_gr = float(np.mean(gross_revenue)) if gross_revenue is not None and len(gross_revenue) > 0 else 0.0
     mean_cost = float(np.mean(total_cost)) if total_cost is not None and len(total_cost) > 0 else 0.0
+    mean_yield = float(np.mean(yield_arr)) if yield_arr is not None and len(yield_arr) > 0 else 0.0
+    breakeven = (mean_cost / mean_yield) if mean_yield > 0 else 0.0
 
     return SimulationStatistics(
         n_iterations=n,
@@ -199,6 +205,7 @@ def compute_simulation_statistics(
         kurtosis=kurtosis,
         mean_gross_revenue=mean_gr,
         mean_production_cost=mean_cost,
+        breakeven_price=breakeven,
     )
 
 

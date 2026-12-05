@@ -24,8 +24,13 @@ from starlette.staticfiles import StaticFiles
 import uvicorn
 
 from core.convergence import run_convergence_analysis
-from core.distributions import DistributionSpec, validate_distribution_spec
-from core.scenarios import default_scenarios, run_scenario_analysis
+from core.distributions import DistributionSpec, fit_candidate_distributions
+from core.scenarios import (
+    default_scenarios,
+    run_pool_sensitivity,
+    run_scenario_analysis,
+    run_yield_cost_benchmarks,
+)
 from core.sensitivity import (
     compute_correlation_analysis,
     compute_tornado_data,
@@ -41,15 +46,16 @@ from core.simulation import (
 from core.validation import (
     UNAVAILABLE_EMPIRICAL_STATEMENT,
     run_computational_verification,
+    run_empirical_validation,
     run_input_validation_checks,
     run_mathematical_verification,
 )
-from data.importer import read_uploaded_table
 from data.municipality_data import (
     MUNICIPALITY_REGISTRY,
     apply_municipality_data_to_config,
     compute_map_choropleth,
     get_municipality_summary,
+    get_price_pool,
     load_camarines_norte_geojson,
     load_default_municipal_price_table,
     normalize_municipality_id,
@@ -65,6 +71,7 @@ from services.data_service import (
     inspect_uploaded_file,
     parse_uploaded_file,
     validate_agricultural_import,
+    summarize_exported_simulation_excel,
 )
 from utils.formatting import format_php
 
@@ -87,6 +94,10 @@ class AppState:
     convergence: Any = None
     muni_tables: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     sim_results_by_muni: Dict[str, SimulationResult] = field(default_factory=dict)
+    datasets: Dict[str, Any] = field(default_factory=dict)
+    empirical_arrays: Dict[str, np.ndarray] = field(default_factory=dict)
+    fit_cache: Dict[str, Any] = field(default_factory=dict)
+    muni_data_version: int = 0
     selected_muni: str = "daet"
 
     def ensure_default_prices(self) -> None:
@@ -124,15 +135,36 @@ def _parse_dist_spec(
 ) -> DistributionSpec:
     dtype = str(raw.get("dist_type", "triangular")).lower()
     params = dict(raw.get("params", {}))
-    for k in list(params.keys()):
-        if k != "param_mode" and k != "data" and params[k] is not None:
-            params[k] = float(params[k])
+    basis = "assumption"
+    source = "User Configuration"
+
+    if dtype == "empirical":
+        pool_key = params.get("pool")
+        if pool_key and str(pool_key) != "custom" and enforce_positive:
+            arr, pool_label, src_file = get_price_pool(STATE.muni_tables, str(pool_key))
+            if arr.size == 0:
+                raise ValueError(f"No valid observations found for empirical price pool '{pool_key}'.")
+            params = {"data": arr.tolist(), "pool": str(pool_key)}
+            basis = "historical"
+            source = f"{pool_label} ({src_file})"
+        elif "data" in params and isinstance(params["data"], (list, tuple)):
+            params["data"] = [float(x) for x in params["data"]]
+            basis = "historical"
+        else:
+            raise ValueError(f"{var_name}: Empirical distribution requires a valid data pool or array.")
+    else:
+        for k in list(params.keys()):
+            if k not in ("param_mode", "data", "pool") and params[k] is not None:
+                params[k] = float(params[k])
+
     return DistributionSpec(
         variable_name=var_name,
         dist_type=dtype,  # type: ignore[arg-type]
         params=params,
+        basis=basis,  # type: ignore[arg-type]
         enforce_positive=enforce_positive,
         unit=unit,
+        source=source,
     )
 
 
@@ -180,6 +212,24 @@ def _config_from_payload(payload: Dict[str, Any]) -> SimulationConfig:
     return cfg
 
 
+def _serialize_dist_spec(spec: DistributionSpec) -> Dict[str, Any]:
+    if spec.dist_type == "empirical":
+        arr = np.asarray(spec.params.get("data", []), dtype=float)
+        arr = arr[np.isfinite(arr)]
+        return {
+            "dist_type": "empirical",
+            "params": {
+                "pool": spec.params.get("pool", "custom"),
+                "n_obs": int(arr.size),
+                "mean": float(np.mean(arr)) if arr.size else None,
+                "std": float(np.std(arr, ddof=1)) if arr.size > 1 else 0.0,
+                "data": arr.tolist() if arr.size <= 500 else arr[:500].tolist(),
+            },
+            "source": spec.source,
+        }
+    return {"dist_type": spec.dist_type, "params": spec.params, "source": spec.source}
+
+
 def _config_to_dict(cfg: SimulationConfig) -> Dict[str, Any]:
     return {
         "farm_id": cfg.farm.farm_id,
@@ -191,14 +241,14 @@ def _config_to_dict(cfg: SimulationConfig) -> Dict[str, Any]:
         "confidence_level": cfg.confidence_level,
         "cost_mode": cfg.cost_mode,
         "use_copula": cfg.use_copula,
-        "yield_dist": {"dist_type": cfg.yield_dist.dist_type, "params": cfg.yield_dist.params},
-        "price_dist": {"dist_type": cfg.price_dist.dist_type, "params": cfg.price_dist.params},
-        "labor_dist": {"dist_type": cfg.labor_dist.dist_type, "params": cfg.labor_dist.params},
-        "harvesting_dist": {"dist_type": cfg.harvesting_dist.dist_type, "params": cfg.harvesting_dist.params},
-        "drying_dist": {"dist_type": cfg.drying_dist.dist_type, "params": cfg.drying_dist.params},
-        "transportation_dist": {"dist_type": cfg.transportation_dist.dist_type, "params": cfg.transportation_dist.params},
-        "other_dist": {"dist_type": cfg.other_dist.dist_type, "params": cfg.other_dist.params},
-        "total_cost_dist": {"dist_type": cfg.total_cost_dist.dist_type, "params": cfg.total_cost_dist.params},
+        "yield_dist": _serialize_dist_spec(cfg.yield_dist),
+        "price_dist": _serialize_dist_spec(cfg.price_dist),
+        "labor_dist": _serialize_dist_spec(cfg.labor_dist),
+        "harvesting_dist": _serialize_dist_spec(cfg.harvesting_dist),
+        "drying_dist": _serialize_dist_spec(cfg.drying_dist),
+        "transportation_dist": _serialize_dist_spec(cfg.transportation_dist),
+        "other_dist": _serialize_dist_spec(cfg.other_dist),
+        "total_cost_dist": _serialize_dist_spec(cfg.total_cost_dist),
     }
 
 
@@ -218,20 +268,26 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
     else:
         n_bins = 30
     edges = np.linspace(d_min, max(d_max, d_min + 1.0), n_bins + 1)
+    bin_w = float(edges[1] - edges[0])
+    counts, _ = np.histogram(ni, bins=edges)
     density, _ = np.histogram(ni, bins=edges, density=True)
+    pct = (counts / max(n, 1) * 100.0)
     centers = 0.5 * (edges[:-1] + edges[1:])
-    kde_x, kde_y = [], []
+    kde_x, kde_y, kde_pct = [], [], []
     if s.std > 1e-6 and n >= 20:
         sample = ni if n <= 25_000 else ni[np.linspace(0, n - 1, 25_000, dtype=int)]
         try:
             kde = gaussian_kde(sample, bw_method=kde_bw)
             pad = 0.03 * max(d_max - d_min, 1.0)
             grid = np.linspace(d_min - pad, d_max + pad, 360)
+            kde_vals = kde(grid)
             kde_x = grid.tolist()
-            kde_y = kde(grid).tolist()
+            kde_y = kde_vals.tolist()
+            kde_pct = (kde_vals * bin_w * 100.0).tolist()
         except Exception:
             pass
     max_density = float(max(np.max(density) if density.size else 0.0, max(kde_y) if kde_y else 0.0))
+    max_pct = float(max(np.max(pct) if pct.size else 0.0, max(kde_pct) if kde_pct else 0.0))
 
     # 2. Running Mean Convergence Trace (±1.96 MCSE)
     idx = np.unique(np.concatenate([np.arange(20, min(n, 200), 10), np.geomspace(min(n, 200), n, num=min(180, max(2, n))).astype(int)]))
@@ -258,10 +314,12 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
             return {
                 "x": [vmin],
                 "counts": [int(len(arr))],
+                "pct": [100.0],
                 "density": [1.0],
                 "width": 1.0,
                 "kde_x": [],
                 "kde_y": [],
+                "kde_pct": [],
                 "mean": mean_v,
                 "median": med_v,
                 "std": std_v,
@@ -276,27 +334,33 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
         else:
             nb = 24
         edg = np.linspace(vmin, vmax, nb + 1)
+        bw_in = float(edg[1] - edg[0])
         cnts, _ = np.histogram(arr, bins=edg)
         dens, _ = np.histogram(arr, bins=edg, density=True)
+        pct_in = cnts / max(len(arr), 1) * 100.0
         ctrs = 0.5 * (edg[:-1] + edg[1:])
-        k_x, k_y = [], []
+        k_x, k_y, k_pct = [], [], []
         if std_v > 1e-6 and len(arr) >= 20:
             samp = arr if len(arr) <= 20_000 else arr[np.linspace(0, len(arr) - 1, 20_000, dtype=int)]
             try:
                 kde_in = gaussian_kde(samp, bw_method="scott")
                 pad_v = 0.02 * (vmax - vmin)
                 g_in = np.linspace(vmin - pad_v, vmax + pad_v, 200)
+                kv = kde_in(g_in)
                 k_x = np.round(g_in, 4).tolist()
-                k_y = kde_in(g_in).tolist()
+                k_y = kv.tolist()
+                k_pct = (kv * bw_in * 100.0).tolist()
             except Exception:
                 pass
         return {
             "x": np.round(ctrs, 4).tolist(),
             "counts": cnts.tolist(),
+            "pct": pct_in.tolist(),
             "density": dens.tolist(),
             "width": float((edg[1] - edg[0]) * 0.92),
             "kde_x": k_x,
             "kde_y": k_y,
+            "kde_pct": k_pct,
             "mean": mean_v,
             "median": med_v,
             "std": std_v,
@@ -358,10 +422,13 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
         "histogram": {
             "centers": centers.tolist(),
             "density": density.tolist(),
+            "pct": pct.tolist(),
             "width": float((edges[1] - edges[0]) * 0.94),
             "kde_x": kde_x,
             "kde_y": kde_y,
+            "kde_pct": kde_pct,
             "max_density": max_density,
+            "max_pct": max_pct,
         },
         "running_mean": {
             "x": idx.tolist(),
@@ -374,7 +441,7 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
             "y": (q_grid * 100.0).tolist(),
         },
         "quantiles": {
-            "labels": ["ES (5%)", "5th", "10th", "25th", "Median", "75th", "90th", "95th"],
+            "labels": ["Worst 5% Avg", "Bottom 5%", "Bottom 10%", "Bottom 25%", "Median (50%)", "Top 25%", "Top 10%", "Top 5%"],
             "values": [s.expected_shortfall_5pct, s.p05, s.p10, s.p25, s.median, s.p75, s.p90, s.p95],
         },
         "inputs": {
@@ -404,19 +471,53 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
 
 def _sim_response_payload(res: SimulationResult) -> Dict[str, Any]:
     s = res.stats
+    cfg = res.config
+    exact_emp_loss = None
+    exact_emp_mean = None
+    if (
+        cfg.price_dist.dist_type == "empirical"
+        and cfg.yield_dist.dist_type == "fixed"
+        and cfg.cost_mode == "total"
+        and cfg.total_cost_dist.dist_type == "fixed"
+    ):
+        p_arr = np.asarray(cfg.price_dist.params.get("data", []), dtype=float)
+        p_arr = p_arr[np.isfinite(p_arr) & (p_arr > 0)]
+        if p_arr.size > 0:
+            y_v = float(cfg.yield_dist.params["value"])
+            c_v = float(cfg.total_cost_dist.params["value"])
+            ni_emp = y_v * p_arr - c_v
+            exact_emp_loss = float(np.mean(ni_emp < 0.0))
+            exact_emp_mean = float(np.mean(ni_emp))
+
+    be_str = f"{format_php(s.breakeven_price)}/kg" if s.breakeven_price > 0 else "N/A"
     concise_results = [
-        {"Measure": "Iterations (N)", "Value": f"{s.n_iterations:,}", "Ref": "Eq. (4)"},
-        {"Measure": "Mean Net Income", "Value": format_php(s.mean), "Ref": "Eq. (5)"},
-        {"Measure": "Median Net Income (50th Pct)", "Value": format_php(s.median), "Ref": "Quantile"},
-        {"Measure": "Standard Deviation (s_NI)", "Value": format_php(s.std), "Ref": "Eq. (6)"},
-        {"Measure": "Monte Carlo Standard Error (MCSE)", "Value": format_php(s.mcse), "Ref": "s_NI / √N"},
-        {"Measure": f"{int(round(s.confidence_level * 100))}% CI of Mean", "Value": f"{format_php(s.ci_lower)} to {format_php(s.ci_upper)}", "Ref": "Mean precision"},
-        {"Measure": "5th – 95th Percentile", "Value": f"{format_php(s.p05)} to {format_php(s.p95)}", "Ref": "90% interval"},
-        {"Measure": "25th – 75th Percentile (IQR)", "Value": f"{format_php(s.p25)} to {format_php(s.p75)}", "Ref": "Middle 50%"},
-        {"Measure": "Minimum – Maximum", "Value": f"{format_php(s.min_val)} to {format_php(s.max_val)}", "Ref": "Simulated range"},
-        {"Measure": "Probability of Financial Loss P(NI < 0)", "Value": f"{s.prob_loss * 100:.2f}%", "Ref": "Eq. (7)"},
-        {"Measure": "Expected Shortfall (Lower 5% Tail)", "Value": format_php(s.expected_shortfall_5pct), "Ref": "Tail risk"},
+        {"Measure": "Expected Net Income (Average)", "Value": format_php(s.mean), "Ref": "Average across all simulated harvests"},
+        {"Measure": "Typical Net Income (Median)", "Value": format_php(s.median), "Ref": "Middle outcome (50th percentile)"},
+        {"Measure": "Income Variability (Std. Dev.)", "Value": format_php(s.std), "Ref": "How widely harvest income varies"},
+        {"Measure": "Break-Even Farmgate Price", "Value": be_str, "Ref": "Minimum price needed to cover costs"},
+        {"Measure": "Chance of Financial Loss", "Value": f"{s.prob_loss * 100:.2f}%", "Ref": "Share of runs with Net Income < ₱0"},
+        {"Measure": "Chance of Profit", "Value": f"{s.prob_positive * 100:.2f}%", "Ref": "Share of runs with Net Income > ₱0"},
+        {"Measure": "Likely Range (5th – 95th Percentile)", "Value": f"{format_php(s.p05)} to {format_php(s.p95)}", "Ref": "Covers 90% of simulated outcomes"},
+        {"Measure": "Middle Half (25th – 75th Percentile)", "Value": f"{format_php(s.p25)} to {format_php(s.p75)}", "Ref": "Covers the middle 50% of outcomes"},
+        {"Measure": "Worst 5% Average Outcome", "Value": format_php(s.expected_shortfall_5pct), "Ref": "Average net income in worst-case harvests"},
+        {"Measure": "Full Simulated Range (Min – Max)", "Value": f"{format_php(s.min_val)} to {format_php(s.max_val)}", "Ref": "Lowest to highest simulated harvest"},
+        {"Measure": f"{int(round(s.confidence_level * 100))}% Margin on Average", "Value": f"{format_php(s.ci_lower)} to {format_php(s.ci_upper)}", "Ref": f"Sampling precision (±{format_php(s.mcse)})"},
     ]
+
+    if s.prob_loss >= 0.50:
+        risk_tier = "high risk of financial loss"
+    elif s.prob_loss >= 0.20:
+        risk_tier = "moderate financial loss risk"
+    elif s.prob_loss > 0.0:
+        risk_tier = "low financial loss risk"
+    else:
+        risk_tier = "zero simulated financial loss"
+
+    plain_summary = (
+        f"For {cfg.farm.farm_id} ({cfg.farm.location}), the expected net income is {format_php(s.mean)} per cycle "
+        f"(median {format_php(s.median)}), with a {s.prob_loss * 100:.2f}% probability of losing money ({risk_tier}). "
+        f"To break even on average costs ({format_php(s.mean_production_cost)}), copra must sell for at least {be_str}."
+    )
 
     return _clean_json(
         {
@@ -424,6 +525,9 @@ def _sim_response_payload(res: SimulationResult) -> Dict[str, Any]:
             "timestamp": res.timestamp,
             "runtime_ms": round(res.runtime_seconds * 1000.0, 2),
             "config": _config_to_dict(res.config),
+            "plain_summary": plain_summary,
+            "exact_empirical_loss": exact_emp_loss,
+            "exact_empirical_mean": exact_emp_mean,
             "stats": {
                 "n_iterations": s.n_iterations,
                 "mean": s.mean,
@@ -447,6 +551,7 @@ def _sim_response_payload(res: SimulationResult) -> Dict[str, Any]:
                 "expected_shortfall_5pct": s.expected_shortfall_5pct,
                 "mean_gross_revenue": s.mean_gross_revenue,
                 "mean_production_cost": s.mean_production_cost,
+                "breakeven_price": s.breakeven_price,
             },
             "concise_results": concise_results,
             "descriptive_table": s.to_descriptive_table().to_dict(orient="records"),
@@ -479,12 +584,22 @@ async def api_state(_: Request) -> JSONResponse:
         ycol = STATE.muni_tables["price"]["year_col"]
         yrs = pd.to_numeric(STATE.muni_tables["price"]["df"][ycol], errors="coerce").dropna().astype(int).unique()
         years = sorted(yrs.tolist(), reverse=True)
+
+    pool_counts: Dict[str, int] = {}
+    for pk in ("all", "recent_2021_2025", "pre_2025", "excl_sv_2021"):
+        arr, _, _ = get_price_pool(STATE.muni_tables, pk)
+        pool_counts[pk] = int(arr.size)
+
     return JSONResponse(
         _clean_json(
             {
                 "config": _config_to_dict(STATE.config),
                 "selected_muni": STATE.selected_muni,
                 "available_years": years,
+                "price_pool_counts": pool_counts,
+                "has_price_pool": pool_counts.get("all", 0) > 0,
+                "has_yield_data": "yield" in STATE.muni_tables,
+                "has_cost_data": "cost" in STATE.muni_tables,
                 "municipalities": [
                     {"muni_id": k, "name": v["name"], "psgc": v["psgc"]}
                     for k, v in MUNICIPALITY_REGISTRY.items()
@@ -540,7 +655,7 @@ async def api_sensitivity(request: Request) -> JSONResponse:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
     body = await request.json() if await request.body() else {}
     swing = float(body.get("swing_pct", 20)) / 100.0
-    n_s = min(STATE.config.n_iterations, 10_000)
+    n_s = min(STATE.config.n_iterations, 50_000)
 
     oat_df = run_oat_sensitivity(STATE.config, n_iterations_override=n_s)
     base_mean, tor_df = compute_tornado_data(STATE.config, swing_pct=swing, n_iterations_override=n_s)
@@ -555,6 +670,8 @@ async def api_sensitivity(request: Request) -> JSONResponse:
         _clean_json(
             {
                 "base_mean": base_mean,
+                "sensitivity_iterations": n_s,
+                "base_iterations": STATE.config.n_iterations,
                 "tornado": tor_df.to_dict(orient="records"),
                 "oat": oat_df.to_dict(orient="records"),
                 "correlation": corr_df.to_dict(orient="records"),
@@ -569,6 +686,75 @@ async def api_sensitivity(request: Request) -> JSONResponse:
     )
 
 
+async def api_study_benchmarks(_: Request) -> JSONResponse:
+    arr, label, src = get_price_pool(STATE.muni_tables, "all")
+    if arr.size == 0:
+        return JSONResponse({"error": "No municipal price dataset available for empirical benchmarks."}, status_code=400)
+    n_it = STATE.config.n_iterations
+    seed = STATE.config.seed
+    bench_df = run_yield_cost_benchmarks(arr, n_iterations=n_it, seed=seed)
+
+    cfg_p = STATE.muni_tables["price"]
+    pool_df = run_pool_sensitivity(
+        cfg_p["df"],
+        muni_col=cfg_p["muni_col"],
+        year_col=cfg_p.get("year_col") or "year",
+        price_col=cfg_p["val_col"],
+        yield_kg=700.0,
+        n_iterations=n_it,
+        seed=seed,
+    )
+    return JSONResponse(
+        _clean_json(
+            {
+                "source": src,
+                "pool_label": label,
+                "n_obs": int(arr.size),
+                "yield_cost_table": bench_df.to_dict(orient="records"),
+                "pool_sensitivity_table": pool_df.to_dict(orient="records"),
+            }
+        )
+    )
+
+
+async def api_fit_price(request: Request) -> JSONResponse:
+    try:
+        body = await request.json() if await request.body() else {}
+        pool_key = str(body.get("pool", "all"))
+        cache_key = f"{pool_key}:{STATE.muni_data_version}"
+        if cache_key in STATE.fit_cache:
+            return JSONResponse(STATE.fit_cache[cache_key])
+
+        arr, label, src = get_price_pool(STATE.muni_tables, pool_key)
+        if arr.size == 0:
+            return JSONResponse({"error": f"No valid price observations in pool '{pool_key}'."}, status_code=400)
+
+        fit = fit_candidate_distributions(arr, variable_type="price", n_bootstrap=200, seed=42)
+        summary = {
+            "n": int(arr.size),
+            "mean": float(np.mean(arr)),
+            "std": float(np.std(arr, ddof=1)) if arr.size > 1 else 0.0,
+            "median": float(np.median(arr)),
+            "min": float(np.min(arr)),
+            "max": float(np.max(arr)),
+        }
+        payload = _clean_json(
+            {
+                "pool": pool_key,
+                "pool_label": label,
+                "source": src,
+                "summary": summary,
+                "sufficient_data": fit["sufficient_data"],
+                "warning": fit["warning"],
+                "candidates": fit["results_df"].to_dict(orient="records") if not fit["results_df"].empty else [],
+            }
+        )
+        STATE.fit_cache[cache_key] = payload
+        return JSONResponse(payload)
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
+
 async def api_convergence(request: Request) -> JSONResponse:
     body = await request.json() if await request.body() else {}
     tol = float(body.get("tolerance_pct", 0.50))
@@ -579,6 +765,18 @@ async def api_convergence(request: Request) -> JSONResponse:
     math_v = run_mathematical_verification()
     in_df = run_input_validation_checks(STATE.config)
     comp_df = run_computational_verification(STATE.config)
+
+    sim_for_val = STATE.sim_result or run_monte_carlo_simulation(STATE.config)
+    emp_income = STATE.empirical_arrays.get("farm_income")
+    emp_res = run_empirical_validation(sim_for_val, emp_income)
+    emp_payload = {
+        "performed": emp_res["performed"],
+        "message": emp_res["message"],
+        "ks_stat": emp_res["ks_stat"],
+        "ks_pvalue": emp_res["ks_pvalue"],
+        "mw_pvalue": emp_res["mw_pvalue"],
+        "comparison": emp_res["comparison_df"].to_dict(orient="records") if not emp_res["comparison_df"].empty else [],
+    }
 
     return JSONResponse(
         _clean_json(
@@ -596,7 +794,8 @@ async def api_convergence(request: Request) -> JSONResponse:
                 },
                 "input_checks": in_df.to_dict(orient="records"),
                 "comp_checks": comp_df.to_dict(orient="records"),
-                "empirical_note": UNAVAILABLE_EMPIRICAL_STATEMENT,
+                "empirical_note": emp_res["message"],
+                "empirical_validation": emp_payload,
             }
         )
     )
@@ -694,6 +893,8 @@ async def api_map_use_for_sim(request: Request) -> JSONResponse:
     if not s.has_any_data:
         return JSONResponse({"error": f"No available data for {s.name}."}, status_code=400)
     _, populated = apply_municipality_data_to_config(s, STATE.config)
+    if year_filter is not None and STATE.config.price_dist.dist_type == "empirical":
+        STATE.config.price_dist.params["pool"] = "custom"
     return JSONResponse(
         _clean_json(
             {
@@ -708,14 +909,19 @@ async def api_map_use_for_sim(request: Request) -> JSONResponse:
 async def api_export_excel(_: Request) -> Response:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
+    emp_res = run_empirical_validation(STATE.sim_result, STATE.empirical_arrays.get("farm_income"))
     data = export_simulation_excel(
         sim_result=STATE.sim_result,
+        datasets=STATE.datasets,
         scenario_df=STATE.scenario_df,
         oat_df=STATE.oat_df,
         tornado_df=STATE.tornado_df,
         corr_df=STATE.corr_df,
         convergence=STATE.convergence,
         math_verif=run_mathematical_verification(),
+        input_val_df=run_input_validation_checks(STATE.config),
+        comp_verif_df=run_computational_verification(STATE.config),
+        empirical_val=emp_res,
     )
     fname = f"copra_risk_workbook_{STATE.sim_result.simulation_id}.xlsx"
     return Response(
@@ -750,12 +956,16 @@ async def api_export_summary_csv(_: Request) -> Response:
 async def api_export_pdf(_: Request) -> Response:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
+    emp_res = run_empirical_validation(STATE.sim_result, STATE.empirical_arrays.get("farm_income"))
     data = generate_pdf_report(
         sim_result=STATE.sim_result,
+        datasets=STATE.datasets,
         scenario_df=STATE.scenario_df,
         corr_df=STATE.corr_df,
         convergence=STATE.convergence,
         math_verif=run_mathematical_verification(),
+        comp_verif_df=run_computational_verification(STATE.config),
+        empirical_val=emp_res,
     )
     fname = f"copra_risk_report_{STATE.sim_result.simulation_id}.pdf"
     return Response(
@@ -784,10 +994,6 @@ async def api_import_preview(request: Request) -> JSONResponse:
 
         if sheets and (not sheet_name or sheet_name not in sheets):
             sheet_name = sheets[0]
-            for s in sheets:
-                if "record" in s.lower() or "data" in s.lower():
-                    sheet_name = s
-                    break
 
         df, r_err = parse_uploaded_file(file_bytes, filename, sheet_name=sheet_name)
         if r_err or df is None:
@@ -807,10 +1013,90 @@ async def api_import_preview(request: Request) -> JSONResponse:
                 "price": auto_detect_column(cols, ("copra_price", "price", "farmgate", "php", "value")),
                 "yield": auto_detect_column(cols, ("yield", "copra_yield", "kg", "harvest")),
                 "total_cost": auto_detect_column(cols, ("total_cost", "total production cost", "cost")),
+                "farm_income": auto_detect_column(cols, ("farm_income", "net_income", "net income", "income")),
             }
 
         report = validate_agricultural_import(df, col_map, require_municipality=bool(col_map.get("municipality")))
         preview_rows = df.head(10).where(pd.notna(df.head(10)), None).to_dict(orient="records")
+
+        valid_columns: List[Dict[str, str]] = []
+        valid_preview: List[Dict[str, Any]] = []
+        muni_summary: List[Dict[str, Any]] = []
+        detected_period = "Not specified"
+
+        key_labels = [
+            ("municipality", "Municipality"),
+            ("year", "Year"),
+            ("price", "Farmgate Price (₱/kg)"),
+            ("yield", "Copra Yield (kg/cycle)"),
+            ("total_cost", "Production Cost (₱/cycle)"),
+            ("farm_income", "Observed Net Income (₱)"),
+        ]
+
+        if report.cleaned_df is not None and not report.cleaned_df.empty:
+            cdf = report.cleaned_df.copy()
+            mcol = col_map.get("municipality")
+            ycol = col_map.get("year")
+            if mcol and mcol in cdf.columns:
+                cdf["_muni_name"] = cdf[mcol].map(
+                    lambda v: MUNICIPALITY_REGISTRY.get(normalize_municipality_id(v) or "", {}).get("name", str(v))
+                )
+            if ycol and ycol in cdf.columns:
+                yrs = pd.to_numeric(cdf[ycol], errors="coerce").dropna().astype(int)
+                if not yrs.empty:
+                    y_min, y_max = int(yrs.min()), int(yrs.max())
+                    detected_period = f"{y_min}" if y_min == y_max else f"{y_min}–{y_max}"
+                cdf["_yr_sort"] = pd.to_numeric(cdf[ycol], errors="coerce")
+
+            sort_cols = [c for c in ("_muni_name", "_yr_sort") if c in cdf.columns]
+            if sort_cols:
+                cdf = cdf.sort_values(sort_cols, kind="mergesort")
+
+            active_pairs = [(k, lbl) for k, lbl in key_labels if col_map.get(k) and col_map[k] in cdf.columns]
+            valid_columns = [{"key": k, "label": lbl} for k, lbl in active_pairs]
+
+            for _, row in cdf.head(500).iterrows():
+                rec_row: Dict[str, Any] = {}
+                for k, _ in active_pairs:
+                    if k == "municipality" and "_muni_name" in cdf.columns:
+                        rec_row[k] = row["_muni_name"]
+                    elif k == "year":
+                        yv = pd.to_numeric(row[col_map[k]], errors="coerce")
+                        rec_row[k] = int(yv) if pd.notna(yv) else None
+                    else:
+                        nv = pd.to_numeric(row[col_map[k]], errors="coerce")
+                        rec_row[k] = round(float(nv), 2) if pd.notna(nv) else None
+                valid_preview.append(rec_row)
+
+            # Build per-municipality summary (valid count, missing/blank count, average, min-max)
+            primary_num_key = next((k for k in ("price", "yield", "total_cost", "farm_income") if col_map.get(k)), None)
+            if mcol and mcol in df.columns and primary_num_key:
+                pcol = col_map[primary_num_key]
+                raw_m = df.copy()
+                raw_m["_mid"] = raw_m[mcol].map(normalize_municipality_id)
+                raw_m["_val"] = pd.to_numeric(raw_m[pcol], errors="coerce")
+                for mid, meta in MUNICIPALITY_REGISTRY.items():
+                    sub_raw = raw_m[raw_m["_mid"] == mid]
+                    if sub_raw.empty:
+                        continue
+                    valid_vals = sub_raw["_val"].dropna()
+                    if primary_num_key == "price":
+                        valid_vals = valid_vals[valid_vals > 0]
+                    else:
+                        valid_vals = valid_vals[valid_vals >= 0]
+                    blank_cnt = int(len(sub_raw) - len(valid_vals))
+                    muni_summary.append(
+                        {
+                            "municipality": meta["name"],
+                            "valid_count": int(len(valid_vals)),
+                            "missing_count": blank_cnt,
+                            "mean": float(valid_vals.mean()) if len(valid_vals) > 0 else None,
+                            "min": float(valid_vals.min()) if len(valid_vals) > 0 else None,
+                            "max": float(valid_vals.max()) if len(valid_vals) > 0 else None,
+                            "metric_key": primary_num_key,
+                        }
+                    )
+
         return JSONResponse(
             _clean_json(
                 {
@@ -818,9 +1104,13 @@ async def api_import_preview(request: Request) -> JSONResponse:
                     "sheets": sheets,
                     "selected_sheet": sheet_name,
                     "was_wide_matrix": was_wide,
+                    "detected_period": detected_period,
                     "columns": cols,
                     "column_mapping": col_map,
                     "preview": preview_rows,
+                    "valid_columns": valid_columns,
+                    "valid_preview": valid_preview,
+                    "muni_summary": muni_summary,
                     "validation": {
                         "is_valid": report.is_valid,
                         "total_rows": report.total_rows,
@@ -871,17 +1161,27 @@ async def api_import_commit(request: Request) -> JSONResponse:
         )
         session_proxy: Dict[str, Any] = {
             "muni_tables": STATE.muni_tables,
-            "empirical_arrays": {},
-            "datasets": {},
+            "empirical_arrays": STATE.empirical_arrays,
+            "datasets": STATE.datasets,
             "import_history": [],
+            "muni_data_version": STATE.muni_data_version,
         }
         rec = commit_imported_dataset(session_proxy, report, col_map, meta)
+        STATE.muni_data_version = session_proxy.get("muni_data_version", STATE.muni_data_version + 1)
+        STATE.fit_cache.clear()
         years: List[int] = []
         if "price" in STATE.muni_tables and STATE.muni_tables["price"].get("year_col"):
             ycol = STATE.muni_tables["price"]["year_col"]
             yrs = pd.to_numeric(STATE.muni_tables["price"]["df"][ycol], errors="coerce").dropna().astype(int).unique()
             years = sorted(yrs.tolist(), reverse=True)
-        return JSONResponse(_clean_json({"record": rec, "available_years": years}))
+        pool_counts = {pk: int(get_price_pool(STATE.muni_tables, pk)[0].size) for pk in ("all", "recent_2021_2025", "pre_2025", "excl_sv_2021")}
+        return JSONResponse(_clean_json({
+            "record": rec,
+            "available_years": years,
+            "price_pool_counts": pool_counts,
+            "has_yield_data": "yield" in STATE.muni_tables,
+            "has_cost_data": "cost" in STATE.muni_tables,
+        }))
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
@@ -892,6 +1192,8 @@ app = Starlette(
         Route("/api/state", api_state, methods=["GET"]),
         Route("/api/simulate", api_simulate, methods=["POST"]),
         Route("/api/scenarios", api_scenarios, methods=["POST"]),
+        Route("/api/study-benchmarks", api_study_benchmarks, methods=["POST"]),
+        Route("/api/fit-price", api_fit_price, methods=["POST"]),
         Route("/api/sensitivity", api_sensitivity, methods=["POST"]),
         Route("/api/convergence", api_convergence, methods=["POST"]),
         Route("/api/map/geojson", api_map_geojson, methods=["GET"]),

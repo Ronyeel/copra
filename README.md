@@ -2,34 +2,373 @@
 
 **A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer Income Risk and Variability under Price and Yield Uncertainty in Camarines Norte**
 
-## Modular Monolithic Architecture (7 Layers)
+Copra Risk Analytics is a web-based Monte Carlo simulation tool built in Python to estimate net-income variability, break-even farmgate prices, and the probability of financial loss per harvest cycle for copra farming in Camarines Norte, Philippines. It combines historical municipal copra price records (2016–2025), consultation-informed cost and yield assumptions, interactive provincial mapping, scenario and sensitivity analysis, and exportable Excel, CSV, and PDF research outputs.
 
-| Layer | Directory / Files | Responsibility |
-| --- | --- | --- |
-| 1. Presentation Layer | `app.py`, `ui/` (`overview.py`, `inputs.py`, `data_import.py`, `municipality_map.py`, `simulation.py`, `analysis.py`, `export_center.py`, `theme.py`) | Streamlit UI, single-page 8-section Results dashboard, Excel/CSV import UI |
-| 2. Application & Service Layer | `services/` (`state_service.py`, `data_service.py`, `simulation_service.py`, `analysis_service.py`, `export_service.py`) | Session-state lifecycle, caching/invalidation, data validation, workflow orchestration |
-| 3. Monte Carlo Simulation Engine | `core/mathematical_model.py`, `core/distributions.py`, `core/simulation.py` | Vectorized NumPy sampling, equations `GR = Y × P`, `C = L + H + D + T + O`, `NI = GR - C` |
-| 4. Agricultural Data Layer | `data/municipality_data.py`, `data/importer.py`, `data/camarines_norte_municipalities.geojson` | Municipal price dataset loading, GeoJSON boundaries, PSGC/municipality matching |
-| 5. Statistical Analysis Layer | `core/statistics.py`, `core/scenarios.py`, `core/sensitivity.py`, `core/convergence.py`, `core/validation.py` | Descriptive & risk metrics, scenario comparisons, tornado sensitivity, convergence |
-| 6. Visualization Layer | `ui/charts.py`, `components/maplibre_cn/` | Unified Plotly research theme, WebGL Scattergl/2D density charts, MapLibre GL JS 3D map |
-| 7. Export Layer | `exports/` (`excel_exporter.py`, `csv_exporter.py`, `pdf_exporter.py`) | Read-only 8-worksheet Excel workbook, Raw & Summary CSVs, ReportLab PDF report |
+It was developed to support agricultural researchers, students, local government planners, and Philippine Coconut Authority (PCA) personnel who need a transparent, reproducible way to evaluate farm-level income risk rather than relying only on single-point averages.
 
-## Local Setup & Run
+## Table of Contents
 
-```bash
-python -m venv .venv
-.venv\Scripts\activate      # Windows
-# source .venv/bin/activate # macOS / Linux
-pip install -r requirements.txt
-streamlit run app.py
+- [Research Background](#research-background)
+- [Research Methodology](#research-methodology)
+- [System Features](#system-features)
+- [Technology Stack](#technology-stack)
+- [System Requirements](#system-requirements)
+- [Installation and Setup](#installation-and-setup)
+- [User Guide — How to Use the System](#user-guide--how-to-use-the-system)
+- [Dataset Documentation](#dataset-documentation)
+- [Reproducing the Research Results](#reproducing-the-research-results)
+- [Project Directory Structure](#project-directory-structure)
+- [Troubleshooting](#troubleshooting)
+- [Research Limitations](#research-limitations)
+- [Citation and Academic Attribution](#citation-and-academic-attribution)
+- [License and Contributions](#license-and-contributions)
+
+---
+
+## Research Background
+
+Coconut and copra production remain central to rural livelihoods in Camarines Norte. However, farm-level earnings fluctuate substantially across harvest cycles because dried copra yields vary, farmgate selling prices shift with market conditions, and expenses for labor, harvesting, drying, and transportation can offset gross revenues.
+
+Conventional income estimates that rely on a single historical average of yield, price, and cost provide a useful starting point, yet they hide both the spread of possible outcomes and the likelihood of operating at a loss during unfavorable cycles. To address this gap, the study applies Monte Carlo simulation in Python to evaluate thousands of simulated harvest cycles under explicitly documented input distributions and scenarios.
+
+The system is designed to support agricultural economics coursework, local planning exercises, and sensitivity investigations by:
+
+- Representing yield, selling price, and production cost as either fixed values, empirical municipal pools, or probability distributions.
+- Quantifying downside risk metrics—specifically loss probability and lower-tail outcomes—alongside expected net income.
+- Separating documented municipal observations from provisional assumptions so results are interpreted as conditional risk estimates rather than exact forecasts of individual farmer earnings.
+
+---
+
+## Research Methodology
+
+### 1. Mathematical Model
+
+All computations evaluate a consistently defined reference farm over a single production cycle using uniform units (`kg/cycle` for yield, `PHP/kg` for selling price, and `PHP/cycle` for costs and net income).
+
+- **Gross Revenue ($GR$):**
+  $$GR = Y \times P$$
+  where $Y \ge 0$ is marketable copra yield (`kg/cycle`) and $P > 0$ is the farmgate selling price (`PHP/kg`).
+
+- **Total Production Cost ($C$):**
+  $$C = L + H + D + T + O$$
+  where $L$, $H$, $D$, $T$, and $O$ denote labor, harvesting, drying, transportation, and other non-overlapping cycle costs (`PHP/cycle`). When component-level costs are unavailable, a single total production cost distribution or fixed figure is used instead so expenses are never double-counted.
+
+- **Net Income per Simulation Iteration ($NI_i$):**
+  $$NI_i = Y_i P_i - C_i, \quad i = 1, 2, \ldots, N$$
+
+- **Summary and Risk Measures:**
+  - Mean net income: $\overline{NI} = \frac{1}{N}\sum_{i=1}^{N} NI_i$
+  - Sample standard deviation: $s_{NI} = \sqrt{\frac{1}{N-1}\sum_{i=1}^{N}(NI_i - \overline{NI})^2}$
+  - Probability of financial loss: $\widehat{P}(NI < 0) = \frac{1}{N}\sum_{i=1}^{N}\mathbf{1}(NI_i < 0)$
+  - Break-even farmgate price: $BE = \overline{C} / \overline{Y}$ (or $C / Y$ when fixed)
+  - Monte Carlo standard error (numerical sampling precision of the mean): $\text{MCSE} = s_{NI} / \sqrt{N}$
+  - Expected Shortfall (worst 5% tail average): mean of simulated outcomes at or below the 5th percentile ($P_5$).
+
+### 2. Data Collection, Preprocessing, and Modeling Workflow
+
+```mermaid
+flowchart LR
+    A["Municipal Price Workbook (.xlsx) & Uploaded CSV/Excel"] --> B["Validation & Cleaning (Blanks Preserved as NaN)"]
+    B --> C["Input Specification (Fixed, Parametric, or Empirical Pool)"]
+    C --> D["Vectorized Monte Carlo Engine (N Iterations, Seed = 42)"]
+    D --> E["Risk Metrics & Charts (Mean, Median, P5-P95, Loss %, Break-Even)"]
+    D --> F["Scenarios, Sensitivity, Convergence & Verification"]
+    E --> G["Excel, CSV & PDF Exports"]
+    F --> G
 ```
 
-## Automated Tests
+### 3. Input Modeling and Statistical Methods
 
-```bash
-pytest -v
+- **Missing-Value Policy:** Blank cells in municipal price tables or uploaded spreadsheets are preserved as `NaN` (missing). They are never replaced with zero or interpolated.
+- **Supported Input Distributions:** `fixed`, `triangular`, `uniform`, `normal` (lower-truncated at `0` for yield/cost and `> 0` for price), `lognormal` (parameterized via arithmetic mean and standard deviation converted to $\mu_{\log}$ and $\sigma_{\log}$), and `empirical` (bootstrap resampling with replacement from observed records).
+- **Distribution Goodness-of-Fit (`core/distributions.py`):** When at least 15 comparable observations exist (30+ recommended), candidate distributions (`Lognormal`, `Normal`, `Triangular`, `Uniform`) are evaluated using maximum likelihood estimation, AIC, BIC, and a **parametric bootstrap Kolmogorov–Smirnov (KS) test**. Using a bootstrap KS p-value avoids the common error of reading an uncorrected asymptotic KS p-value after estimating distribution parameters from the same dataset.
+- **Convergence Testing (`core/convergence.py`):** Evaluates numerical stability across prefix checkpoints (`1,000`, `5,000`, `10,000`, `25,000`, `50,000`, and optionally `100,000` runs) using a common random stream and checks whether the relative change in mean net income falls within a user-specified tolerance (default `0.50%`).
+- **Verification and Validation (`core/validation.py`):**
+  1. *Mathematical verification:* Checks the deterministic identity $300\text{ kg} \times \text{PHP } 60/\text{kg} - \text{PHP } 12{,}000 = \text{PHP } 6{,}000$ ($GR = \text{PHP } 18{,}000$).
+  2. *Input validation:* Verifies iteration bounds (`1,000` to `1,000,000`), non-negative seed, domain bounds ($Y \ge 0$, $P > 0$, $C \ge 0$), and mutual exclusivity of itemized vs. total cost mode.
+  3. *Computational verification:* Checks bit-exact seed reproducibility, output dimensions, formula identity across all rows, probability partition ($\sum P = 1$), and the $\text{MCSE}$ identity.
+  4. *Empirical validation:* Runs a two-sample KS test and Mann–Whitney U test only when independent observed farm-level net-income data (`n >= 10`) are uploaded; otherwise, it explicitly reports that empirical validation could not be performed.
+
+### 4. Original Study Methodology vs. Additional Software Capabilities
+
+| Aspect | Original Research Study | Additional Software Capabilities |
+|---|---|---|
+| Core equations & risk metrics | `GR = Y * P`, `C = L+H+D+T+O`, `NI = GR - C`, mean, SD, quantiles, loss probability | Break-even price KPI, Expected Shortfall (5% tail), plain-English risk summary |
+| Price & yield configurations | 700 vs. 2,800 kg/cycle; ₱16k/₱20k/₱24k costs; 2016–2025 empirical pools; Log-normal (`34.84 ± 13.55`) + Triangular (`16k–20k–24k`) | Interactive Uniform/Normal/Triangular/Lognormal/Fixed/Empirical editors and itemized cost breakdown |
+| Sensitivity & scenarios | Six Table V scenarios, yield × cost benchmarks, price-pool sensitivity | One-at-a-time tornado chart, 5 × 5 yield × price heatmap, Spearman & Pearson correlations, optional Gaussian copula in `core/simulation.py` (disabled by default) |
+| Geospatial & reporting | Camarines Norte 12-municipality scope | Interactive 3D MapLibre choropleth map, Excel/CSV data importer with wide-table unpivoting, 8-sheet Excel, CSV, and PDF report exports |
+
+---
+
+## System Features
+
+- **Monte Carlo Simulation Workspace (`Simulation` tab):** Executes vectorized simulations (`1,000` to `1,000,000` runs) with configurable random seed and confidence level. Produces a plain-English risk summary, four summary cards (Average Net Income, Typical Income/Median, Chance of Loss, Break-Even Price), a Net Income outcome histogram with trend curve, a running-average stability trace, and a summary statistics table.
+- **Quick Study Presets & Custom Inputs (`Inputs & Map` → `Farm & Price Inputs`):** Includes four one-click configurations from the research study alongside flexible distribution selectors for yield, farmgate price, and either single total cost or itemized cost components (`L + H + D + T + O`). Includes a researcher **Distribution Fit Diagnostics** panel (AIC and bootstrap KS test).
+- **Interactive Camarines Norte 3D Map (`Inputs & Map` → `Camarines Norte 3D Map`):** Renders all 12 Camarines Norte municipalities using GeoJSON boundaries and MapLibre GL JS. Users can switch map layers (`Farmgate Price`, `Simulated Loss Risk`, plus `Copra Yield` and `Production Cost` when uploaded), filter by year (`2016–2025`), inspect annual price trends, and transfer a municipality's observed prices directly into the simulation inputs with one click.
+- **Excel & CSV Dataset Importer (`Inputs & Map` → `Import Excel / CSV`):** Reads `.xlsx`, `.xls`, and `.csv` files, automatically reshapes wide `Municipality × Year` tables into long format, validates numeric domains while preserving blank cells as missing, links matched municipalities to the 3D map, and accepts an optional observed net-income column for empirical validation.
+- **Risk, Scenario, Sensitivity & Verification Analysis (`Analysis` tab):**
+  - *Risk & Inputs:* Cumulative probability chart (`Chance of Earning Up To Any Amount`), percentile breakdown bar chart, and simulated input histograms.
+  - *Scenarios & Benchmarks:* Runs the six standard stress scenarios (Typical, Favorable, Unfavorable, Price Sensitivity, Yield Sensitivity, Combined Uncertainty) as well as the study's `700` vs. `2,800 kg/cycle` benchmarks and empirical price-pool sensitivity checks.
+  - *What Drives Risk:* Tornado chart, combined `Yield × Price` mean net-income heatmap, and Spearman/Pearson correlation table.
+  - *Reliability & Checks:* Convergence checkpoints (`1,000` to `50,000`/`100,000` runs), MCSE decay chart, mathematical verification (`300 × 60 − 12,000 = 6,000`), input/engine verification checklists, and empirical validation status.
+- **Export Center (`Export` tab):** Generates a read-only 8-worksheet `.xlsx` workbook, raw iteration `.csv`, statistical summary `.csv`, and formatted `.pdf` research report with embedded charts.
+
+---
+
+## Technology Stack
+
+| Technology | Purpose | Version |
+|---|---|---|
+| Python | Core runtime and computational backend | 3.14 (3.12+ compatible; `render.yaml` specifies `3.12.7`) |
+| Starlette | ASGI web framework and REST API routing | `>=0.38.0` (tested on `1.10.0`) |
+| Uvicorn | ASGI HTTP server | `>=0.30.0` (tested on `0.55.0`) |
+| NumPy | Vectorized random sampling and array arithmetic | `>=1.26.0` (tested on `2.5.5`) |
+| SciPy | Probability distributions, KDE, KS & Mann–Whitney tests | `>=1.13.0` (tested on `1.18.1`) |
+| Pandas | Tabular data cleaning, unpivoting, and summaries | `>=2.2.0` (tested on `3.1.1`) |
+| OpenPyXL | Reading `.xlsx` data and writing 8-sheet Excel workbooks | `>=3.1.5` (tested on `3.1.5`) |
+| ReportLab | Programmatic PDF research report generation | `>=4.2.0` (tested on `5.1.2`) |
+| Pytest | Automated verification and API test suite | `>=8.0.0` (tested on `9.2.0`) |
+| Plotly.js | Interactive browser charts (loaded via CDN in `web/index.html`) | `2.35.2` |
+| MapLibre GL JS | 3D municipal choropleth map (loaded via CDN in `web/index.html`) | `4.7.1` |
+
+*(Note: Matplotlib is optionally used by `utils/export_pdf.py` if installed in the environment; otherwise ReportLab falls back to built-in vector bar charts.)*
+
+---
+
+## System Requirements
+
+- **Operating System:** Windows 10/11, macOS, or Linux.
+- **Runtime:** Python 3.12 or newer (3.14 verified locally).
+- **Python Dependencies:** Listed in [`requirements.txt`](requirements.txt).
+- **Database:** None required. All datasets and simulation results run in memory from local Excel/CSV/GeoJSON files.
+- **Browser & Network:** Any modern desktop or mobile web browser (Chrome, Edge, Firefox, Safari). An internet connection is needed for the browser to load Plotly.js, MapLibre GL JS, and map label glyphs from their public CDNs; core Python calculations run locally.
+- **Hardware:** Standard laptop or desktop (4 GB+ RAM recommended; 10,000-iteration runs finish in a few milliseconds).
+
+---
+
+## Installation and Setup
+
+1. **Prerequisites:** Install Python 3.12+ (with `pip` and `venv`) and optionally Git.
+2. **Get the Project Files:** Clone the repository or extract the project archive:
+   ```bash
+   git clone <repository-url>
+   cd copra
+   ```
+3. **Create and Activate a Virtual Environment:**
+   - On Windows (PowerShell):
+     ```powershell
+     python -m venv .venv
+     .\.venv\Scripts\Activate.ps1
+     ```
+   - On macOS / Linux:
+     ```bash
+     python3 -m venv .venv
+     source .venv/bin/activate
+     ```
+4. **Install Dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+5. **Configure Environment Variables (Optional):**
+   - By default, [`server.py`](server.py) serves on `127.0.0.1` port `3000`. Set the `PORT` environment variable only if you need a different port.
+   - *(Note: `.env.example` contains legacy port `8501` and Streamlit flags from an earlier iteration and is not read by `server.py`.)*
+6. **Confirm Required Data Files:** Verify that [`COPRION_Municipal_Copra_Prices_2016_2025.xlsx`](COPRION_Municipal_Copra_Prices_2016_2025.xlsx) is in the project root and [`data/camarines_norte_municipalities.geojson`](data/camarines_norte_municipalities.geojson) is in `data/`.
+7. **Start the Application:**
+   ```bash
+   python server.py
+   ```
+   Then open **http://127.0.0.1:3000** in your browser.
+8. **Verify the Installation with Automated Tests:**
+   ```bash
+   pytest -v
+   ```
+   All 6 tests in [`tests/test_architecture_workflow.py`](tests/test_architecture_workflow.py) should pass.
+
+---
+
+## User Guide — How to Use the System
+
+1. **Launch and Open the Simulator:** Start `python server.py` and visit `http://127.0.0.1:3000`. The app opens on the **Simulation** tab with the Camarines Norte study baseline already loaded.
+2. **Run a Quick Simulation:** Leave **Simulation Runs** at `10000` and click **Run Simulation**. Within a second, you will see:
+   - A plain-English summary explaining expected earnings, median outcome, loss risk, and break-even price.
+   - Four key cards: **Average Net Income**, **Typical Income (Median)**, **Chance of Loss**, and **Break-Even Price**.
+   - **Possible Net Income Outcomes** (percentage histogram with trend curve and reference markers) and **Average Net Income Stability** (running average with 95% confidence band).
+   - **Harvest Cycle Income Summary** table. Click **Expand** above any chart to inspect it full-screen.
+3. **Choose Study Presets or Customize Inputs (`Inputs & Map` → `Farm & Price Inputs`):**
+   - Click one of the four **Quick Study Presets** at the top to switch between the parametric model, the 700 kg/cycle empirical benchmark, the 2,800 kg/cycle benchmark, or the 2021–2025 price window.
+   - To customize, pick an **Input Method** for **Copra Yield**, **Farmgate Price** (including `Historical Municipal Price Pool`), and **Production Cost** (`Single Total Cost per Cycle` or `Itemized Costs`).
+   - Click **Apply Inputs & Run Simulation** when finished.
+4. **Use Municipality Data from the 3D Map (`Inputs & Map` → `Camarines Norte 3D Map`):**
+   - Click any of the 12 municipalities on the 3D map (or choose it from the **Municipality** dropdown).
+   - Use **Year Filter** to inspect a single year or all available years (`2016–2025`).
+   - Click **Use Municipality Data** to load that municipality's observed prices into your simulation setup, then click **Run Simulation Now**.
+5. **Upload Your Own Data (`Inputs & Map` → `Import Excel / CSV`):**
+   - Select an `.xlsx`, `.xls`, or `.csv` file. Wide `Municipality × Year` tables are automatically reshaped into row format.
+   - Review the preview table, verify column matching (including optional **Observed Net Income** if you want empirical validation), and click **Import Valid Records**.
+6. **Explore Deeper Analysis (`Analysis` tab):**
+   - **Risk & Inputs:** Inspect the cumulative probability curve (`Chance of Earning Up To Any Amount`), percentile bar chart, and input histograms.
+   - **Scenarios & Benchmarks:** Compare the six what-if scenarios, or click **Compare 700 vs 2,800 kg & Price Pools** to inspect yield/cost benchmarks and temporal price regimes.
+   - **What Drives Risk:** Adjust **Input Change Tested (± %)** and view the tornado chart, `Yield × Price` heatmap, and correlation table.
+   - **Reliability & Checks:** Inspect convergence checkpoints (`1,000`–`50,000`/`100,000` runs), mathematical verification, input/engine check badges, and empirical validation results.
+7. **Export Outputs (`Export` tab):** Download the 8-sheet **Excel Workbook (`.xlsx`)**, **Raw Simulation Runs (`.csv`)**, **Statistical Summary (`.csv`)**, or **PDF Report (`.pdf`)**.
+
+---
+
+## Dataset Documentation
+
+| Item | Description |
+|---|---|
+| Dataset Name | `COPRION_Municipal_Copra_Prices_2016_2025.xlsx` |
+| Original Source | Municipal copra price records compiled for Camarines Norte (PCA consultations and agricultural records; exact grade, market level, and averaging method require custodian confirmation) |
+| Coverage Period | 2016–2025 (10 annual periods) |
+| Geographic Coverage | All 12 municipalities of Camarines Norte (Basud, Capalonga, Daet, Jose Panganiban, Labo, Mercedes, Paracale, San Lorenzo Ruiz, San Vicente, Santa Elena, Talisay, Vinzons) |
+| File Format | Microsoft Excel (`.xlsx`) with 4 worksheets: `Municipality Prices`, `Price Records`, `Data Dictionary`, `Dataset Summary` |
+| Variables | `municipality`, `year`, `copra_price`, `unit`, `data_status` |
+| Units | `unit` is explicitly marked `unspecified` in the sheet until custodian verification confirms farmgate `PHP/kg` |
+
+### Dataset Structure, Missing Values, and Spatial File
+
+- **Structure:** `Price Records` holds 120 municipality-year rows (12 municipalities × 10 years). `Municipality Prices` holds the equivalent wide `12 × 10` matrix.
+- **Missing Observations:** Out of 120 cells, **117 contain numeric prices** and **3 are blank** (`data_status = missing`): Jose Panganiban (`2025`), San Vicente (`2023`), and Talisay (`2025`). Across the 117 available values, the observed range is `21.75` to `74.74` (San Vicente `2021` is `70.60`, and `2025` values range from `53.70` to `74.74`), with mean `34.23`, median `30.29`, and sample SD `12.78`.
+- **Spatial Boundaries (`data/camarines_norte_municipalities.geojson`):** Contains 12 polygon features with `muni_id`, official `name`, 10-digit `psgc` code, `area_km2`, `centroid_lon`, and `centroid_lat`.
+- **Custom Datasets:** Additional datasets placed in `data/` or uploaded via the UI are not redistributed in the repository unless explicitly added; [`data/README.md`](data/README.md) documents recommended column headers.
+
+---
+
+## Reproducing the Research Results
+
+### 1. Default Parametric Baseline (Paper Section III — Continuous Risk Profile)
+
+Running the default configuration (`SimulationConfig()` with `N = 10,000`, `seed = 42`, Yield `Fixed = 700 kg/cycle`, Price `LogNormal(mean = 34.84, std = 13.55)`, Total Cost `Triangular(16,000, 20,000, 24,000)`) produces the following exact output:
+
+- **Mean Net Income:** `PHP 4,297.44 / cycle` (`MCSE = PHP 96.78`)
+- **Median Net Income:** `PHP 2,700.82 / cycle`
+- **Standard Deviation:** `PHP 9,677.71 / cycle`
+- **5th Percentile (Bottom 5% Cutoff):** `-PHP 8,247.87 / cycle`
+- **95th Percentile:** `PHP 22,314.25 / cycle`
+- **Probability of Financial Loss $P(NI < 0)$:** `36.82%` (`63.18%` positive)
+- **Break-Even Selling Price:** `PHP 28.60 / kg` (based on simulated mean cost)
+
+### 2. Bundled Empirical Municipal Price Benchmarks (`n = 117` Non-Blank Records)
+
+Using the **Scenarios & Benchmarks → Compare 700 vs 2,800 kg & Price Pools** action (or `run_yield_cost_benchmarks` and `run_pool_sensitivity` in [`core/scenarios.py`](core/scenarios.py) with `N = 10,000`, `seed = 42`) on the bundled workbook (`117` valid observations):
+
+| Yield (kg/cycle) | Cost (PHP) | Break-Even (PHP/kg) | MC Mean NI (PHP) | Exact Mean NI (PHP) | MC Loss (%) | Exact Loss (%) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 700 | 16,000 | 22.86 | 7,976.71 | 7,961.60 | 2.41% | 2.56% |
+| 700 | 20,000 | 28.57 | 3,976.71 | 3,961.60 | 34.90% | 35.04% |
+| 700 | 24,000 | 34.29 | -23.29 | -38.40 | 66.62% | 65.81% |
+| 2,800 | 16,000 | 5.71 | 79,906.85 | 79,846.39 | 0.00% | 0.00% |
+| 2,800 | 20,000 | 7.14 | 75,906.85 | 75,846.39 | 0.00% | 0.00% |
+| 2,800 | 24,000 | 8.57 | 71,906.85 | 71,846.39 | 0.00% | 0.00% |
+
+*Important Reproducibility Note:* The manuscript discusses a complete 120-entry municipal pool (`mean = PHP 34.84/kg`, exact `700 kg / PHP 20,000` mean `PHP 4,384.56`, exact loss `34.17%`), whereas the bundled `COPRION_Municipal_Copra_Prices_2016_2025.xlsx` file preserves 3 missing entries (`n = 117`, `mean = 34.23`, `2021–2025` `n = 57`), yielding the numbers in the table above. Results are deterministic for a given dataset, `seed`, and `N` under the same NumPy `default_rng` version; changing the seed, iteration count, or dataset rows will produce different Monte Carlo sampling fluctuations.
+
+### 3. Deterministic Verification Check
+
+Under **Analysis → Reliability & Checks**, the mathematical test case verifies:
+- `Yield = 300 kg`, `Price = PHP 60/kg`, `Cost = PHP 12,000` → `Gross Revenue = PHP 18,000.00`, `Net Income = PHP 6,000.00` (`PASS`).
+
+---
+
+## Project Directory Structure
+
+```text
+copra/
+├── core/
+│   ├── convergence.py                  # Multi-N numerical stability checks and MCSE decay
+│   ├── distributions.py                # Distribution specs, vectorized sampling, bootstrap KS fitting
+│   ├── mathematical_model.py           # Exact GR, C, NI, and break-even price equations
+│   ├── scenarios.py                    # 6 stress scenarios, yield x cost benchmarks, pool sensitivity
+│   ├── sensitivity.py                  # OAT sensitivity, tornado swing, 2-way grid, correlations
+│   ├── simulation.py                   # SimulationConfig, SimulationResult, Gaussian copula, engine
+│   ├── statistics.py                   # Descriptive & financial risk summary statistics
+│   └── validation.py                   # Mathematical, input, computational, and empirical validation
+├── data/
+│   ├── camarines_norte_municipalities.geojson  # 12-municipality boundaries & centroids
+│   ├── importer.py                     # Excel (.xlsx/.xls) and CSV reading utilities
+│   ├── municipality_data.py            # Municipal aggregation, price pools, map choropleth styling
+│   └── README.md                       # Notes on expected user-supplied dataset formats
+├── exports/
+│   ├── csv_exporter.py                 # Raw iteration and statistical summary CSV writers
+│   ├── excel_exporter.py               # Formatted 8-worksheet .xlsx workbook builder
+│   └── pdf_exporter.py                 # Wrapper for ReportLab PDF report generation
+├── services/
+│   ├── analysis_service.py             # Cached scenario, sensitivity, convergence, verification helpers
+│   ├── data_service.py                 # Upload inspection, wide-to-long unpivoting, validation
+│   ├── export_service.py               # Service-layer export wrappers
+│   └── simulation_service.py           # Fingerprint-cached simulation execution
+├── tests/
+│   └── test_architecture_workflow.py   # End-to-end math, import, service, API, and export tests
+├── utils/
+│   ├── export_pdf.py                   # ReportLab + Matplotlib/vector PDF generator
+│   └── formatting.py                   # PHP, percentage, and number formatters
+├── web/
+│   ├── app.js                          # Client state, presets, MapLibre map, import & analysis UI
+│   ├── charts.js                       # Unified Plotly chart theme, renderers, and modal zoom
+│   ├── index.html                      # Single-page web interface
+│   └── styles.css                      # Responsive layout and visual styling
+├── COPRION_Municipal_Copra_Prices_2016_2025.xlsx  # Bundled 2016-2025 municipal price workbook
+├── pytest.ini                          # Pytest configuration
+├── render.yaml                         # Render deployment configuration (uvicorn server:app)
+├── requirements.txt                    # Python package requirements
+├── server.py                           # Starlette ASGI backend and static web server
+└── README.md                           # Project documentation
 ```
 
-## Render Deployment
+---
 
-The repository includes `render.yaml` and `requirements.txt` for direct deployment on Render as a Python Web Service (stateless, no persistent local disk required).
+## Troubleshooting
+
+- **Command `python` opens Microsoft Store or is not found (Windows):** Ensure Python 3.12+ is installed and added to `PATH`, or run directly through the virtual environment executable (`.\.venv\Scripts\python.exe server.py`).
+- **Missing package errors (`ModuleNotFoundError`):** Confirm your virtual environment is activated before running `pip install -r requirements.txt` and `python server.py`.
+- **Port 3000 already in use:** Set a different port before launching:
+  - PowerShell: `$env:PORT="3050"; python server.py`
+  - bash: `PORT=3050 python server.py`
+- **3D Map or Charts do not render:** Ensure your browser has internet access to load `maplibre-gl@4.7.1`, `plotly-2.35.2`, and the MapLibre font glyphs CDN.
+- **Excel/CSV upload rejected:** Ensure at least one numeric variable (`price`, `yield`, `cost`, or `farm_income`) is mapped, selling prices are strictly positive (`> 0`), and municipality names match one of the 12 official Camarines Norte municipalities (or unmap the municipality column if importing province-wide/single-farm records).
+- **`Starlette` TestClient fails with missing `httpx`:** The automated test suite in [`tests/test_architecture_workflow.py`](tests/test_architecture_workflow.py) invokes the ASGI app directly without requiring `httpx`; run `pytest -v` directly.
+
+---
+
+## Research Limitations
+
+- **Conditional Outputs, Not Individual Forecasts:** Simulated distributions characterize possible net-income outcomes conditional on the configured distributions and cost assumptions. They do not predict an individual farmer's future earnings or represent province-wide farm-level averages.
+- **Yield Period Ambiguity:** As highlighted in the study, whether a reported `2,800 kg` yield represents annual output (`700 kg/cycle` across four cycles) or a single cycle (`2,800 kg/cycle`) shifts estimated loss probability from `~35%` to `0.00%` at `PHP 20,000` cost. Clarifying local harvest-cycle accounting requires field confirmation.
+- **Municipal Price Sheet Confirmation:** The bundled `COPRION_Municipal_Copra_Prices_2016_2025.xlsx` dataset marks `unit` as `unspecified` and contains 3 missing cells (`n = 117` of `120`). Custodian verification of copra grade, market level, and averaging method is needed before treating figures as finalized empirical estimates.
+- **Input Independence Default:** Yield, price, and production cost are sampled independently by default (`use_copula=False`) because available data do not establish empirical joint dependence.
+- **Empirical Validation Scope:** No historical farm-level net-income series is bundled with the repository; empirical validation (`KS` and `Mann–Whitney U` tests) is only active when an independent observed net-income dataset is uploaded.
+
+---
+
+## Citation and Academic Attribution
+
+If you use this software, its workflow, or the bundled municipal dataset in academic work, please cite the original study and acknowledge the software authors:
+
+**Study Authors & Affiliation:**
+- Joaquin Railey Pineda, Louise James B. Rada, Exequiel Reyes, and Ronniel S. Victa
+- College of Computing and Multimedia Studies, University of Camarines Norte, Daet, Philippines
+
+**Manuscript Title:**
+- *"A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer Income Risk and Variability under Price and Yield Uncertainty in Camarines Norte"*
+
+**Suggested BibTeX Template (complete publication venue, year, and DOI once published):**
+
+```bibtex
+@unpublished{pineda_copra_mc_camnorte,
+  author = {Pineda, Joaquin Railey and Rada, Louise James B. and Reyes, Exequiel and Victa, Ronniel S.},
+  title  = {A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer Income Risk and Variability under Price and Yield Uncertainty in Camarines Norte},
+  note   = {College of Computing and Multimedia Studies, University of Camarines Norte, Daet, Philippines (Year, venue, and DOI to be added upon publication)}
+}
+```
+
+---
+
+## License and Contributions
+
+No `LICENSE` file is currently included in this repository, so permissions for reuse, modification, and redistribution have not yet been formally specified. Contact the authors before redistributing or incorporating the code or bundled dataset into external projects.
+
+Contributions and academic feedback are welcome:
+- **Bug reports:** Open an issue describing the input parameters, file format, and steps that triggered the problem.
+- **Improvements and extensions:** Fork the repository, add unit tests in `tests/` for any mathematical or data-handling changes, verify `pytest -v` passes, and submit a pull request.
+- **Additional research data:** If adding validated Camarines Norte yield or itemized cost surveys, preserve missing observations as blanks and document sources and units clearly in `data/README.md`.

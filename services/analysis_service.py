@@ -29,7 +29,7 @@ def core_three_scenarios() -> list[ScenarioDefinition]:
     picked: list[ScenarioDefinition] = []
     for s in all_sc:
         low = s.name.lower()
-        if "baseline" in low or "favorable" in low or "combined adverse" in low or "unfavorable" in low:
+        if "typical" in low or "baseline" in low or "favorable" in low or "combined adverse" in low or "unfavorable" in low:
             picked.append(s)
     if len(picked) < 3:
         picked = [
@@ -93,7 +93,7 @@ def run_or_get_sensitivity(
             session_state["corr_df"],
         )
 
-    n_s = min(res.config.n_iterations, 10_000)
+    n_s = min(res.config.n_iterations, 50_000)
     base_mean, tor_df = compute_tornado_data(res.config, swing_pct=swing_pct / 100.0, n_iterations_override=n_s)
     oat_df = run_oat_sensitivity(res.config, n_iterations_override=n_s)
     corr_df = compute_correlation_analysis(res)

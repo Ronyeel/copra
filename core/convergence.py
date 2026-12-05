@@ -43,8 +43,13 @@ def run_convergence_analysis(
     """Run convergence testing across increasing simulation sizes using consistent inputs & seed."""
     if iteration_sizes is None:
         sizes = list(DEFAULT_CONVERGENCE_SIZES)
-        if include_100k and 100_000 not in sizes:
+        if (include_100k or base_config.n_iterations >= 100_000) and 100_000 not in sizes:
             sizes.append(100_000)
+        if base_config.n_iterations >= 250_000 and 250_000 not in sizes:
+            sizes.append(250_000)
+        if base_config.n_iterations > 100_000 and base_config.n_iterations not in sizes:
+            sizes.append(int(base_config.n_iterations))
+        sizes = sorted(set(sizes))
     else:
         sizes = sorted(set(int(s) for s in iteration_sizes if s >= 1_000))
 

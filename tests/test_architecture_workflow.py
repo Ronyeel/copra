@@ -15,9 +15,16 @@ from io import BytesIO
 import numpy as np
 import pandas as pd
 
-from core.mathematical_model import compute_gross_revenue, compute_net_income, compute_total_production_cost
+from core.mathematical_model import (
+    compute_breakeven_price,
+    compute_gross_revenue,
+    compute_net_income,
+    compute_total_production_cost,
+)
+from core.scenarios import run_pool_sensitivity, run_yield_cost_benchmarks
 from core.simulation import SimulationConfig, run_monte_carlo_simulation
 from core.validation import run_mathematical_verification
+from data.municipality_data import get_price_pool, load_default_municipal_price_table
 from services.analysis_service import (
     run_or_get_convergence,
     run_or_get_scenarios,
@@ -160,3 +167,115 @@ def test_full_service_visualization_and_export_workflow() -> None:
     assert b"Mean" in sum_csv
     assert xl_bytes[:2] == b"PK"
     assert pdf_bytes[:4] == b"%PDF"
+
+
+def test_study_parametric_baseline_and_empirical_benchmarks() -> None:
+    # Default SimulationConfig matches Paper Section III parametric run (seed=42, N=10,000)
+    cfg = SimulationConfig()
+    res = run_monte_carlo_simulation(cfg)
+    assert abs(res.stats.mean - 4297.44) < 1.0
+    assert abs(res.stats.median - 2700.82) < 1.0
+    assert abs(res.stats.prob_loss - 0.3682) < 0.001
+    assert abs(res.stats.breakeven_price - (res.stats.mean_production_cost / 700.0)) < 1e-6
+    assert abs(float(compute_breakeven_price(20_000.0, 700.0)) - 28.57142857) < 1e-5
+
+    tbl = load_default_municipal_price_table()
+    assert tbl is not None
+    arr_all, _, _ = get_price_pool({"price": tbl}, "all")
+    arr_recent, _, _ = get_price_pool({"price": tbl}, "recent_2021_2025")
+    assert len(arr_all) > len(arr_recent) > 0
+
+    yc_df = run_yield_cost_benchmarks(arr_all, n_iterations=1_000, seed=42)
+    assert len(yc_df) == 6
+    pool_df = run_pool_sensitivity(tbl["df"], n_iterations=1_000, seed=42)
+    assert len(pool_df) == 6
+
+
+def test_server_api_endpoints_end_to_end() -> None:
+    import asyncio
+    import json
+    from urllib.parse import urlsplit
+    from server import app
+
+    def _call_asgi(method: str, url: str, json_body: dict | None = None) -> tuple[int, bytes]:
+        parts = urlsplit(url)
+        body_bytes = json.dumps(json_body).encode("utf-8") if json_body is not None else b""
+        headers = [(b"content-type", b"application/json")] if json_body is not None else []
+        scope = {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": method,
+            "scheme": "http",
+            "path": parts.path,
+            "raw_path": parts.path.encode("utf-8"),
+            "query_string": parts.query.encode("utf-8"),
+            "headers": headers,
+            "server": ("127.0.0.1", 3000),
+            "client": ("127.0.0.1", 12345),
+        }
+        sent: list[dict] = []
+        req_sent = False
+
+        async def receive():
+            nonlocal req_sent
+            if not req_sent:
+                req_sent = True
+                return {"type": "http.request", "body": body_bytes, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        async def send(msg):
+            sent.append(msg)
+
+        asyncio.run(app(scope, receive, send))
+        status = next(m["status"] for m in sent if m["type"] == "http.response.start")
+        content = b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body")
+        return status, content
+
+    s_code, s_body = _call_asgi("GET", "/api/state")
+    assert s_code == 200
+    st = json.loads(s_body)
+    assert st["has_price_pool"] is True
+    assert len(st["municipalities"]) == 12
+
+    # Run default study simulation with empirical pool
+    c_sim, b_sim = _call_asgi(
+        "POST",
+        "/api/simulate",
+        {
+            "n_iterations": 2000,
+            "seed": 42,
+            "cost_mode": "total",
+            "yield_dist": {"dist_type": "fixed", "params": {"value": 700}},
+            "price_dist": {"dist_type": "empirical", "params": {"pool": "all"}},
+            "total_cost_dist": {"dist_type": "fixed", "params": {"value": 20000}},
+        },
+    )
+    assert c_sim == 200
+    sim_data = json.loads(b_sim)
+    assert sim_data["exact_empirical_loss"] is not None
+    assert abs(sim_data["stats"]["breakeven_price"] - 20000 / 700) < 1e-4
+
+    assert _call_asgi("POST", "/api/scenarios")[0] == 200
+    assert _call_asgi("POST", "/api/study-benchmarks")[0] == 200
+    assert _call_asgi("POST", "/api/sensitivity", {"swing_pct": 20})[0] == 200
+    c_conv, b_conv = _call_asgi("POST", "/api/convergence", {"tolerance_pct": 0.5, "include_100k": False})
+    assert c_conv == 200
+    assert json.loads(b_conv)["math_verification"]["passed"] is True
+
+    c_fit, b_fit = _call_asgi("POST", "/api/fit-price", {"pool": "all"})
+    assert c_fit == 200
+    assert len(json.loads(b_fit)["candidates"]) >= 1
+
+    # Map endpoints
+    assert _call_asgi("GET", "/api/map/data?mode=Copra%20Price")[0] == 200
+    assert _call_asgi("GET", "/api/map/municipality/daet")[0] == 200
+    c_use, b_use = _call_asgi("POST", "/api/map/use-for-sim", {"muni_id": "daet"})
+    assert c_use == 200
+    assert json.loads(b_use)["config"]["price_dist"]["params"]["pool"] == "muni:daet"
+
+    # Exports
+    assert _call_asgi("GET", "/api/export/excel")[0] == 200
+    assert _call_asgi("GET", "/api/export/pdf")[0] == 200
+    assert _call_asgi("GET", "/api/export/csv")[0] == 200
+    assert _call_asgi("GET", "/api/export/summary-csv")[0] == 200

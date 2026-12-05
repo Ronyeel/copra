@@ -38,14 +38,14 @@ class FarmConfiguration:
     All Monte Carlo iterations refer to this same reference farm and production cycle.
     """
 
-    farm_id: str = "Reference Farm CN-01 (Illustrative)"
+    farm_id: str = "Reference Farm CN-01"
     location: str = "Camarines Norte"
     farm_size_ha: Optional[float] = 2.0
     production_cycle: str = "Quarterly Harvest Cycle (90 Days)"
-    observation_period: str = "2021–2025"
+    observation_period: str = "2016–2025"
     notes: str = (
-        "Provisional assumption-based reference farm configuration. Replace with "
-        "documented Camarines Norte farm survey or PCA/PSA records when available."
+        "Camarines Norte reference farm configuration based on PCA consultations "
+        "and 2016–2025 municipal farmgate price records (conditional on stated assumptions)."
     )
 
 
@@ -59,31 +59,35 @@ class SimulationConfig:
     yield_dist: DistributionSpec = field(
         default_factory=lambda: DistributionSpec(
             variable_name="Marketable Copra Yield (kg/cycle)",
-            dist_type="triangular",
-            params={"min": 250.0, "mode": 400.0, "max": 550.0},
-            basis="assumption",
-            notes="Provisional triangular assumption (not an established empirical fact).",
+            dist_type="fixed",
+            params={"value": 700.0},
+            basis="consultation",
+            notes="2,800 kg annual output divided over 4 quarterly cycles (700 kg/cycle).",
             enforce_positive=False,
+            unit="kg",
+            source="PCA / Farmer Consultation Baseline",
         )
     )
     price_dist: DistributionSpec = field(
         default_factory=lambda: DistributionSpec(
             variable_name="Farmgate Selling Price (PHP/kg)",
             dist_type="lognormal",
-            params={"param_mode": "arithmetic", "mean": 48.0, "std": 9.0},
-            basis="assumption",
-            notes="Provisional lognormal price assumption (illustrative; replace with Camarines Norte records).",
+            params={"param_mode": "arithmetic", "mean": 34.84, "std": 13.55},
+            basis="historical",
+            notes="Parametric log-normal fit from the 2016–2025 Camarines Norte 12-municipality price dataset.",
             enforce_positive=True,
+            unit="PHP/kg",
+            source="Camarines Norte 2016–2025 Municipal Dataset",
         )
     )
-    cost_mode: Literal["itemized", "total"] = "itemized"
+    cost_mode: Literal["itemized", "total"] = "total"
     labor_dist: DistributionSpec = field(
         default_factory=lambda: DistributionSpec(
             variable_name="Labor Cost (PHP/cycle)",
             dist_type="triangular",
-            params={"min": 2500.0, "mode": 3200.0, "max": 4200.0},
-            basis="assumption",
-            notes="Provisional labor cost assumption.",
+            params={"min": 5500.0, "mode": 6500.0, "max": 7800.0},
+            basis="consultation",
+            notes="Consultation-informed labor cost range.",
             enforce_positive=False,
         )
     )
@@ -91,9 +95,9 @@ class SimulationConfig:
         default_factory=lambda: DistributionSpec(
             variable_name="Harvesting Cost (PHP/cycle)",
             dist_type="triangular",
-            params={"min": 1800.0, "mode": 2400.0, "max": 3200.0},
-            basis="assumption",
-            notes="Provisional harvesting cost assumption.",
+            params={"min": 4000.0, "mode": 5000.0, "max": 6200.0},
+            basis="consultation",
+            notes="Consultation-informed harvesting cost range.",
             enforce_positive=False,
         )
     )
@@ -101,9 +105,9 @@ class SimulationConfig:
         default_factory=lambda: DistributionSpec(
             variable_name="Drying Cost (PHP/cycle)",
             dist_type="triangular",
-            params={"min": 1200.0, "mode": 1800.0, "max": 2500.0},
-            basis="assumption",
-            notes="Provisional drying cost assumption.",
+            params={"min": 3200.0, "mode": 4000.0, "max": 5000.0},
+            basis="consultation",
+            notes="Consultation-informed drying cost range.",
             enforce_positive=False,
         )
     )
@@ -111,9 +115,9 @@ class SimulationConfig:
         default_factory=lambda: DistributionSpec(
             variable_name="Transportation Cost (PHP/cycle)",
             dist_type="triangular",
-            params={"min": 800.0, "mode": 1200.0, "max": 1800.0},
-            basis="assumption",
-            notes="Provisional transportation cost assumption.",
+            params={"min": 2200.0, "mode": 3000.0, "max": 3800.0},
+            basis="consultation",
+            notes="Consultation-informed transportation cost range.",
             enforce_positive=False,
         )
     )
@@ -121,9 +125,9 @@ class SimulationConfig:
         default_factory=lambda: DistributionSpec(
             variable_name="Other Production Costs (PHP/cycle)",
             dist_type="fixed",
-            params={"value": 600.0},
-            basis="assumption",
-            notes="Provisional other expenses assumption.",
+            params={"value": 1500.0},
+            basis="consultation",
+            notes="Consultation-informed miscellaneous cycle expenses.",
             enforce_positive=False,
         )
     )
@@ -131,10 +135,12 @@ class SimulationConfig:
         default_factory=lambda: DistributionSpec(
             variable_name="Total Production Cost (PHP/cycle)",
             dist_type="triangular",
-            params={"min": 7000.0, "mode": 9200.0, "max": 12500.0},
-            basis="assumption",
-            notes="Used ONLY when cost_mode='total' to prevent double-counting.",
+            params={"min": 16000.0, "mode": 20000.0, "max": 24000.0},
+            basis="consultation",
+            notes="PHP 20,000/cycle consultation anchor with ±20% bounds (PHP 16,000–24,000). Used when cost_mode='total'.",
             enforce_positive=False,
+            unit="PHP/cycle",
+            source="PCA Consultation Cost Anchor (±20%)",
         )
     )
     use_copula: bool = False
@@ -302,10 +308,10 @@ def run_monte_carlo_simulation(
 
         if config.cost_mode == "itemized":
             l_chunk = sample_distribution(config.labor_dist, m, rng, uniform_u=u_cost)
-            h_chunk = sample_distribution(config.harvesting_dist, m, rng)
-            d_chunk = sample_distribution(config.drying_dist, m, rng)
-            t_chunk = sample_distribution(config.transportation_dist, m, rng)
-            o_chunk = sample_distribution(config.other_dist, m, rng)
+            h_chunk = sample_distribution(config.harvesting_dist, m, rng, uniform_u=u_cost)
+            d_chunk = sample_distribution(config.drying_dist, m, rng, uniform_u=u_cost)
+            t_chunk = sample_distribution(config.transportation_dist, m, rng, uniform_u=u_cost)
+            o_chunk = sample_distribution(config.other_dist, m, rng, uniform_u=u_cost)
             c_chunk = compute_total_production_cost(l_chunk, h_chunk, d_chunk, t_chunk, o_chunk)
         else:
             l_chunk = np.zeros(m, dtype=float)
@@ -351,6 +357,7 @@ def run_monte_carlo_simulation(
         confidence_level=config.confidence_level,
         gross_revenue=gross_rev_arr,
         total_cost=total_cost_arr,
+        yield_arr=yield_arr,
     )
     runtime = time.perf_counter() - start_time
 

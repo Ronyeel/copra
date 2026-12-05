@@ -259,20 +259,26 @@ def get_municipality_summary(
     if "yield" in muni_tables:
         cfg_y = muni_tables["yield"]
         sub = extract_municipality_records(cfg_y["df"], cfg_y["muni_col"], cid)
+        ycol_y = cfg_y.get("year_col")
+        if year_filter is not None and ycol_y and ycol_y in sub.columns:
+            sub = sub[pd.to_numeric(sub[ycol_y], errors="coerce") == int(year_filter)]
         if not sub.empty and cfg_y["val_col"] in sub.columns:
             vals = pd.to_numeric(sub[cfg_y["val_col"]], errors="coerce")
             vals = vals[vals.notna() & (vals >= 0)].to_numpy(dtype=float)
             yield_stats = _calc_var_stats(vals, "kg/cycle")
             if yield_stats:
                 total_rows += yield_stats.count
-                _collect_dates(sub, cfg_y.get("date_col"))
+                _collect_dates(sub, cfg_y.get("date_col"), ycol_y)
 
     # 3. Production cost records (only populate cost categories actually present)
     if "cost" in muni_tables:
         cfg_c = muni_tables["cost"]
         sub = extract_municipality_records(cfg_c["df"], cfg_c["muni_col"], cid)
+        ycol_c = cfg_c.get("year_col")
+        if year_filter is not None and ycol_c and ycol_c in sub.columns:
+            sub = sub[pd.to_numeric(sub[ycol_c], errors="coerce") == int(year_filter)]
         if not sub.empty:
-            _collect_dates(sub, cfg_c.get("date_col"))
+            _collect_dates(sub, cfg_c.get("date_col"), ycol_c)
             cost_cols: Dict[str, str] = cfg_c.get("cost_cols", {})
             max_cost_rows = 0
             for cat_key, col_name in cost_cols.items():
@@ -610,7 +616,18 @@ def apply_municipality_data_to_config(
             config.price_dist = DistributionSpec(
                 variable_name="Farmgate Selling Price (PHP/kg)",
                 dist_type="empirical",
-                params={"data": p.values.tolist()},
+                params={"data": p.values.tolist(), "pool": f"muni:{summary.muni_id}"},
+                basis="historical",
+                notes=f"{summary.name} observed price (n={p.count}).",
+                enforce_positive=True,
+                unit="PHP/kg",
+                source=f"{summary.name} Dataset",
+            )
+        elif p.count == 1 or p.min_val == p.max_val:
+            config.price_dist = DistributionSpec(
+                variable_name="Farmgate Selling Price (PHP/kg)",
+                dist_type="fixed",
+                params={"value": p.mean},
                 basis="historical",
                 notes=f"{summary.name} observed price (n={p.count}).",
                 enforce_positive=True,
@@ -664,3 +681,47 @@ def apply_municipality_data_to_config(
             populated.append(f"Total Production Cost (n={c_st.count}, mean=₱{c_st.mean:,.2f})")
 
     return config, populated
+
+
+def get_price_pool(
+    muni_tables: Optional[Dict[str, Dict[str, Any]]],
+    pool_key: str = "all",
+) -> Tuple[np.ndarray, str, str]:
+    """Extract an empirical price array, human-readable label, and source label for a requested pool."""
+    muni_tables = muni_tables or {}
+    cfg_p = muni_tables.get("price")
+    if not cfg_p:
+        return np.array([], dtype=float), "Unavailable", "No dataset loaded"
+
+    df = cfg_p["df"].copy()
+    val_col = cfg_p["val_col"]
+    muni_col = cfg_p["muni_col"]
+    year_col = cfg_p.get("year_col")
+    source_file = cfg_p.get("source_file", "Municipal Price Dataset")
+
+    df[val_col] = pd.to_numeric(df[val_col], errors="coerce")
+    df = df[df[val_col].notna() & (df[val_col] > 0)]
+
+    key = str(pool_key or "all").strip()
+    label = "Full Municipal Pool (All Available Years)"
+    if key == "recent_2021_2025" and year_col and year_col in df.columns:
+        yrs = pd.to_numeric(df[year_col], errors="coerce")
+        df = df[yrs >= 2021]
+        label = "Recent Window (2021–2025)"
+    elif key == "pre_2025" and year_col and year_col in df.columns:
+        yrs = pd.to_numeric(df[year_col], errors="coerce")
+        df = df[yrs <= 2024]
+        label = "Pre-2025 Window (2016–2024)"
+    elif key == "excl_sv_2021" and year_col and year_col in df.columns and muni_col in df.columns:
+        yrs = pd.to_numeric(df[year_col], errors="coerce")
+        is_sv21 = df[muni_col].map(normalize_municipality_id).eq("san_vicente") & yrs.eq(2021)
+        df = df[~is_sv21]
+        label = "Excluding San Vicente 2021 Outlier"
+    elif key.startswith("muni:") and muni_col in df.columns:
+        m_id = normalize_municipality_id(key.split(":", 1)[1]) or key.split(":", 1)[1]
+        df = extract_municipality_records(df, muni_col, m_id)
+        m_name = MUNICIPALITY_REGISTRY.get(m_id, {}).get("name", m_id.title())
+        label = f"{m_name} Observed Prices"
+
+    arr = df[val_col].to_numpy(dtype=float)
+    return arr, label, source_file

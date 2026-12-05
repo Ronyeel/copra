@@ -274,24 +274,34 @@ def generate_pdf_report(
     # 3. Data Sources and Assumptions
     story.append(Paragraph("2. Data Sources and Assumptions", h2_style))
     if datasets:
-        ds_rows = [["Category", "Source", "Period", "Usable n", "Notes"]]
-        for cat, rec in datasets.items():
-            ds_rows.append(
-                [
-                    cat.capitalize(),
-                    rec.source or "Unspecified",
-                    rec.observation_period or "Unspecified",
-                    str(len(rec.cleaned_series)),
-                    "Provincial aggregate" if rec.is_provincial_aggregate else "Farm-level / series",
-                ]
-            )
-        story.append(_styled_table(ds_rows, col_widths=[1.0 * inch, 2.0 * inch, 1.3 * inch, 0.8 * inch, 2.1 * inch]))
+        ds_rows = [["Dataset", "Source", "Period", "Usable n", "Coverage / Notes"]]
+        for key, rec in datasets.items():
+            if isinstance(rec, dict):
+                ds_rows.append(
+                    [
+                        str(rec.get("dataset_name", key))[:28],
+                        str(rec.get("source") or "Unspecified")[:28],
+                        str(rec.get("observation_period") or "Unspecified"),
+                        str(rec.get("imported_rows", "—")),
+                        str(rec.get("geographic_coverage") or "Camarines Norte"),
+                    ]
+                )
+            else:
+                ds_rows.append(
+                    [
+                        str(key).capitalize(),
+                        getattr(rec, "source", None) or "Unspecified",
+                        getattr(rec, "observation_period", None) or "Unspecified",
+                        str(len(getattr(rec, "cleaned_series", []))),
+                        "Provincial aggregate" if getattr(rec, "is_provincial_aggregate", False) else "Farm-level / series",
+                    ]
+                )
+        story.append(_styled_table(ds_rows, col_widths=[1.5 * inch, 1.8 * inch, 1.1 * inch, 0.8 * inch, 2.0 * inch]))
     else:
         story.append(
             Paragraph(
-                "No empirical historical datasets were uploaded for this run. All probability distributions "
-                "below reflect explicitly documented provisional or consultation-informed assumptions rather "
-                "than empirically estimated Camarines Norte agricultural statistics.",
+                "Using bundled Camarines Norte 2016–2025 municipal copra price records and/or "
+                "documented consultation-informed assumptions. No custom dataset was uploaded in this session.",
                 body_style,
             )
         )
@@ -331,7 +341,7 @@ def generate_pdf_report(
     )
 
     # 7. Descriptive Statistics & 8. Financial Loss Probability
-    story.append(Paragraph("6. Descriptive Statistics & 7. Financial Loss Risk", h2_style))
+    story.append(Paragraph("6. Descriptive Statistics and Financial Loss Risk", h2_style))
     ci_pct = int(round(st.confidence_level * 100))
     stat_rows = [
         ["Statistical Measure", "Value", "Interpretation / Distinction"],
@@ -343,6 +353,7 @@ def generate_pdf_report(
         ["Minimum / Maximum Net Income", f"{format_php_ascii(st.min_val)} / {format_php_ascii(st.max_val)}", "Simulated range across N iterations"],
         ["5th / 10th / 25th Percentiles", f"{format_php_ascii(st.p05)} / {format_php_ascii(st.p10)} / {format_php_ascii(st.p25)}", "Downside income distribution quantiles"],
         ["75th / 90th / 95th Percentiles", f"{format_php_ascii(st.p75)} / {format_php_ascii(st.p90)} / {format_php_ascii(st.p95)}", "Upside income distribution quantiles"],
+        ["Break-Even Selling Price", format_php_ascii(st.breakeven_price) + "/kg" if st.breakeven_price > 0 else "N/A", "Mean Cost / Mean Yield threshold to avoid financial loss"],
         ["Probability of Financial Loss P(NI < 0)", format_pct(st.prob_loss), "Share of simulated cycles resulting in negative net income"],
         ["Probability of Positive Income P(NI > 0)", format_pct(st.prob_positive), "Share of simulated cycles yielding positive net income"],
         ["Expected Shortfall (Lower 5% Tail)", format_php_ascii(st.expected_shortfall_5pct), "Average net income within the worst 5% of outcomes"],
@@ -350,7 +361,7 @@ def generate_pdf_report(
     story.append(_styled_table(stat_rows, col_widths=[2.1 * inch, 2.2 * inch, 2.9 * inch]))
 
     # 9. Scenario Analysis
-    story.append(Paragraph("8. Scenario Analysis", h2_style))
+    story.append(Paragraph("7. Scenario Analysis", h2_style))
     if scenario_df is not None and not scenario_df.empty:
         sc_rows = [["Scenario", "Type", "Mean NI", "Median NI", "Std Dev", "P(Loss)", "5th Pct"]]
         for _, r in scenario_df.iterrows():
@@ -370,7 +381,7 @@ def generate_pdf_report(
         story.append(Paragraph("Scenario analysis was not run prior to report export.", note_style))
 
     # 10. Sensitivity Analysis
-    story.append(Paragraph("9. Sensitivity Analysis", h2_style))
+    story.append(Paragraph("8. Sensitivity Analysis", h2_style))
     if corr_df is not None and not corr_df.empty:
         c_rows = [["Input Variable", "Spearman Rank (rho)", "Pearson (r)", "Approx. Variance Share (rho^2)"]]
         for _, r in corr_df.iterrows():
@@ -394,7 +405,7 @@ def generate_pdf_report(
         story.append(Paragraph("Sensitivity correlation table not available.", note_style))
 
     # 11. Convergence Analysis
-    story.append(Paragraph("10. Convergence Analysis", h2_style))
+    story.append(Paragraph("9. Convergence Analysis", h2_style))
     if convergence is not None and not convergence.table.empty:
         story.append(Paragraph(convergence.summary_text, body_style))
         cv_rows = [["Iterations (N)", "Mean NI", "Std Dev", "P(Loss)", "MCSE", "Rel. Mean Delta (%)"]]
@@ -416,7 +427,7 @@ def generate_pdf_report(
         story.append(Paragraph("Convergence analysis was not executed prior to report export.", note_style))
 
     # 12. Verification Results
-    story.append(Paragraph("11. Model Verification and Validation", h2_style))
+    story.append(Paragraph("10. Model Verification and Validation", h2_style))
     if math_verif is not None:
         story.append(
             Paragraph(
@@ -437,7 +448,7 @@ def generate_pdf_report(
     story.append(Paragraph(f"<b>Empirical Validation:</b> {emp_msg}", body_style))
 
     # 13. Limitations and Interpretation
-    story.append(Paragraph("12. Limitations and Research Interpretation", h2_style))
+    story.append(Paragraph("11. Limitations and Research Interpretation", h2_style))
     story.append(
         Paragraph(
             "1. Monte Carlo simulation outputs represent conditional distributions of net income for the "

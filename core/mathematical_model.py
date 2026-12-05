@@ -66,3 +66,12 @@ def compute_iteration_net_income(
     """Compute Monte Carlo iteration Net Income: NI_i = Y_i * P_i - C_i."""
     gr = compute_gross_revenue(yield_kg, price_php)
     return compute_net_income(gr, total_cost)
+
+
+def compute_breakeven_price(total_cost: Numeric, yield_kg: Numeric) -> Numeric:
+    """Compute break-even farmgate selling price: BE = C / Y (PHP/kg)."""
+    if np.any(np.asarray(total_cost) < 0):
+        raise ValueError("Total production cost (C) must be nonnegative (>= 0 PHP/cycle).")
+    if np.any(np.asarray(yield_kg) <= 0):
+        raise ValueError("Marketable copra yield (Y) must be strictly positive (> 0 kg/cycle) for break-even price.")
+    return total_cost / yield_kg
