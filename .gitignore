@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Testing & caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment & OS
+.env
+.DS_Store
+Thumbs.db
+
+# Generated local exports
+*.tmp

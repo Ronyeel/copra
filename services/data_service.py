@@ -351,13 +351,23 @@ def get_municipality_details(
     muni_id: str,
     year_filter: Optional[int] = None,
 ) -> MunicipalitySummary:
-    """Retrieve historical and simulation summaries for a single Camarines Norte municipality."""
-    return get_municipality_summary(
-        muni_id,
-        muni_tables=session_state.get("muni_tables", {}),
-        sim_results_by_muni=session_state.get("sim_results_by_muni", {}),
-        year_filter=year_filter,
-    )
+    """Retrieve cached historical and simulation summaries for a single Camarines Norte municipality."""
+    muni_tables = session_state.get("muni_tables", {})
+    sim_by_muni = session_state.get("sim_results_by_muni", {})
+    data_ver = session_state.get("muni_data_version", 0)
+    sim_obj = sim_by_muni.get(muni_id)
+    sim_id = sim_obj.simulation_id if sim_obj is not None else None
+
+    cache = session_state.setdefault("_muni_summary_cache", {})
+    cache_key = (muni_id, year_filter, data_ver, sim_id)
+    if cache_key not in cache:
+        cache[cache_key] = get_municipality_summary(
+            muni_id,
+            muni_tables=muni_tables,
+            sim_results_by_muni=sim_by_muni,
+            year_filter=year_filter,
+        )
+    return cache[cache_key]
 
 
 def transfer_municipality_to_config(

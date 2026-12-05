@@ -1,29 +1,23 @@
-"""Simulation page — concise configuration review, cached execution, and live output charts."""
+"""Simulation execution page — configuration review and service-backed Monte Carlo execution."""
 
 from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
 
-from core.simulation import (
-    MAX_ITERATIONS,
-    MIN_ITERATIONS,
-    SimulationConfig,
-    SimulationResult,
-    run_monte_carlo_simulation,
-    validate_simulation_config,
-)
-from data.municipality_data import normalize_municipality_id
-from utils.formatting import format_pct, format_php
+from core.simulation import MAX_ITERATIONS, MIN_ITERATIONS
+from services.simulation_service import execute_simulation, validate_config
+from services.state_service import get_config, get_latest_simulation, navigate_to
 from ui.charts import build_net_income_distribution_chart, build_running_mean_convergence_chart
 from ui.theme import render_page_banner
+from utils.formatting import format_pct, format_php
 
 
 def render_simulation_runner_page() -> None:
-    """Render the Simulation execution page."""
-    render_page_banner("Simulation", "Set iterations and random seed, then run the Monte Carlo model.")
+    """Render the Simulation execution page (delegating execution to services.simulation_service)."""
+    render_page_banner("Simulation", "Review configured distributions, set iterations and seed, and run the model.")
 
-    cfg: SimulationConfig = st.session_state["sim_config"]
+    cfg = get_config()
 
     c1, c2 = st.columns(2)
     with c1:
@@ -56,7 +50,12 @@ def render_simulation_runner_page() -> None:
             cfg.farm.farm_size_ha = float(size_v) if size_v > 0 else None
         with a3:
             cfg.confidence_level = float(
-                st.select_slider("Mean CI level", options=[0.90, 0.95, 0.99], value=cfg.confidence_level if cfg.confidence_level in (0.90, 0.95, 0.99) else 0.95, format_func=lambda x: f"{int(x * 100)}%")
+                st.select_slider(
+                    "Mean CI level",
+                    options=[0.90, 0.95, 0.99],
+                    value=cfg.confidence_level if cfg.confidence_level in (0.90, 0.95, 0.99) else 0.95,
+                    format_func=lambda x: f"{int(x * 100)}%",
+                )
             )
         cfg.use_copula = st.checkbox("Enable Gaussian copula correlation", value=cfg.use_copula)
         if cfg.use_copula:
@@ -72,7 +71,7 @@ def render_simulation_runner_page() -> None:
         else:
             cfg.copula_corr = None
 
-    errors = validate_simulation_config(cfg)
+    errors = validate_config(cfg)
     for err in errors:
         st.error(err)
 
@@ -81,27 +80,16 @@ def render_simulation_runner_page() -> None:
         run_btn = st.button("Run Monte Carlo Simulation", type="primary", width="stretch", disabled=bool(errors))
 
     if run_btn:
-        fp = cfg.fingerprint()
-        cached_fp = st.session_state.get("sim_fingerprint")
-        if cached_fp == fp and st.session_state.get("sim_result") is not None:
-            res = st.session_state["sim_result"]
-        else:
-            bar = st.progress(0.0, text="Running simulation...")
-            res = run_monte_carlo_simulation(cfg, progress_callback=lambda p: bar.progress(p))
+        bar = st.progress(0.0, text="Running vectorized Monte Carlo simulation...")
+        try:
+            execute_simulation(st.session_state, cfg, progress_callback=lambda p: bar.progress(p))
+        finally:
             bar.empty()
-            st.session_state["sim_result"] = res
-            st.session_state["sim_fingerprint"] = fp
-            # Invalidate stale dependent caches when inputs change
-            for k in ("excel_report_bytes", "pdf_report_bytes", "excel_report_sim_id", "pdf_report_sim_id", "comp_verif_df"):
-                st.session_state.pop(k, None)
-        m_id = st.session_state.get("active_muni_id") or normalize_municipality_id(cfg.farm.location)
-        if m_id:
-            st.session_state.setdefault("sim_results_by_muni", {})[m_id] = res
 
-    res: SimulationResult | None = st.session_state.get("sim_result")
+    res = get_latest_simulation()
     if res is not None:
         st.success(
-            f"Completed {res.stats.n_iterations:,} iterations ({res.runtime_seconds*1000:.1f} ms) — "
+            f"Completed {res.stats.n_iterations:,} iterations ({res.runtime_seconds * 1000:.1f} ms) — "
             f"Mean: **{format_php(res.stats.mean)}** · Loss risk: **{format_pct(res.stats.prob_loss)}**"
         )
         g1, g2 = st.columns([1.15, 1.0])
@@ -112,8 +100,4 @@ def render_simulation_runner_page() -> None:
 
         nav_c1, _ = st.columns([1.0, 2.4])
         with nav_c1:
-            st.button(
-                "Open Analysis",
-                width="stretch",
-                on_click=lambda: st.session_state.__setitem__("nav_section", "Analysis"),
-            )
+            st.button("Open Single-Page Results", type="primary", width="stretch", on_click=navigate_to, args=("Results",))

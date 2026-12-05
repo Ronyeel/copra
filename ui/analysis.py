@@ -1,423 +1,334 @@
-"""Analysis page — consolidated 5-tab statistical analysis, scenarios, sensitivity, convergence, and verification."""
+"""Single-Page Results Dashboard — All 8 Research Sections on One Vertical Page.
+
+Presentation-only module:
+- Never reruns Monte Carlo simulations on page open (reuses latest completed SimulationResult).
+- Displays ONLY the 5 core research charts (no duplicate or decorative charts).
+- Delegates all scenario, sensitivity, and convergence calculations to `services.analysis_service`.
+"""
 
 from __future__ import annotations
 
-from typing import List
-import numpy as np
-import plotly.graph_objects as go
+import pandas as pd
 import streamlit as st
 
-from core.convergence import run_convergence_analysis
-from core.scenarios import ScenarioDefinition, default_scenarios, run_scenario_analysis
-from core.sensitivity import (
-    compute_correlation_analysis,
-    compute_tornado_data,
-    run_combined_sensitivity,
-    run_oat_sensitivity,
+from core.simulation import SimulationResult
+from data.municipality_data import MUNICIPALITY_REGISTRY
+from services.analysis_service import (
+    run_or_get_convergence,
+    run_or_get_scenarios,
+    run_or_get_sensitivity,
 )
-from core.simulation import SimulationConfig, SimulationResult
-from core.validation import (
-    UNAVAILABLE_EMPIRICAL_STATEMENT,
-    run_computational_verification,
-    run_empirical_validation,
-    run_input_validation_checks,
-    run_mathematical_verification,
-)
-from utils.formatting import format_pct, format_php
+from services.state_service import get_latest_simulation, navigate_to
 from ui.charts import (
-    build_cdf_chart,
+    build_convergence_chart,
     build_net_income_distribution_chart,
-    build_percentile_profile_chart,
-    build_prebinned_input_histogram,
     build_revenue_vs_income_chart,
-    build_running_mean_convergence_chart,
+    build_scenario_comparison_chart,
+    build_sensitivity_tornado_chart,
 )
-from ui.theme import (
-    AMBER,
-    CHARCOAL,
-    LOSS_RED,
-    PRIMARY_GREEN,
-    SECONDARY_GREEN,
-    SLATE,
-    apply_plotly_theme,
-    render_metric_tile,
-    render_page_banner,
-)
+from ui.theme import render_metric_tile, render_page_banner
+from utils.formatting import format_pct, format_php
 
 
-def _render_overview_tab(res: SimulationResult) -> None:
-    """Tab 1: Core summary metrics, cumulative income probability, loss breakdown, and full statistical table."""
+def _interpret_distribution(res: SimulationResult) -> str:
     s = res.stats
-    ni = res.dataframe["Net Income"].to_numpy()
+    skew_desc = (
+        "right-skewed (occasional higher-income harvests pull the mean above the median)"
+        if s.mean > s.median * 1.03
+        else "left-skewed (downside outcomes pull the mean below the median)"
+        if s.mean < s.median * 0.97
+        else "approximately symmetric around the central return"
+    )
+    risk_desc = (
+        f"An estimated **{format_pct(s.prob_loss)}** of simulated harvest cycles fall below break-even (₱0)."
+        if s.prob_loss > 0
+        else "No simulated harvest cycles fell below break-even (₱0) under the current assumptions."
+    )
+    return (
+        f"**Interpretation:** Across {s.n_iterations:,} simulated harvest cycles, the net income distribution is "
+        f"{skew_desc}. The middle 90% of simulated outcomes span **{format_php(s.p05, 0)}** to "
+        f"**{format_php(s.p95, 0)}** per cycle. {risk_desc}"
+    )
+
+
+def render_results_page() -> None:
+    """Render the single-page 8-section Monte Carlo Results Dashboard."""
+    render_page_banner(
+        "Simulation Results",
+        "Complete Monte Carlo income risk, scenario, sensitivity, and convergence findings on one page.",
+    )
+
+    res: SimulationResult | None = get_latest_simulation()
+    if res is None:
+        st.markdown(
+            '<div class="research-note">No simulation completed yet. Configure your inputs and run a '
+            "Monte Carlo simulation to view results.</div>",
+            unsafe_allow_html=True,
+        )
+        c1, _ = st.columns([1.0, 2.4])
+        with c1:
+            st.button("Go to Simulation", type="primary", width="stretch", on_click=navigate_to, args=("Simulation",))
+        return
+
+    s = res.stats
+    cfg = res.config
+    sel_muni = st.session_state.get("selected_municipality")
+    muni_name = MUNICIPALITY_REGISTRY[sel_muni]["name"] if sel_muni in MUNICIPALITY_REGISTRY else cfg.farm.location
+    cost_label = "Itemized Costs (L+H+D+T+O)" if cfg.cost_mode == "itemized" else "Total Production Cost"
+    status_label = f"Completed ({res.runtime_seconds * 1000:.0f} ms) · {cost_label}"
+
+    # ==================================================================
+    # SECTION A — SIMULATION SUMMARY
+    # ==================================================================
+    st.markdown("### A. Simulation Summary")
+    st.caption(
+        f"**Municipality:** {muni_name}, Camarines Norte · "
+        f"**Iterations:** {s.n_iterations:,} · "
+        f"**Random Seed:** {cfg.seed} · "
+        f"**Date:** {res.timestamp[:10]} · "
+        f"**Status:** {status_label}"
+    )
 
     k1, k2, k3, k4 = st.columns(4)
     with k1:
         render_metric_tile(
-            "Expected Net Income",
+            "Expected Net Income (Mean)",
             format_php(s.mean),
-            f"Precision ±{format_php(s.mcse)}",
+            f"MCSE: ±{format_php(s.mcse)}",
             tone="positive" if s.mean >= 0 else "negative",
         )
     with k2:
         render_metric_tile(
             "Median Net Income",
             format_php(s.median),
-            "50th percentile",
+            "50th percentile outcome",
             tone="positive" if s.median >= 0 else "negative",
         )
     with k3:
         render_metric_tile(
-            "Income Variability (SD)",
-            format_php(s.std),
-            f"5th–95th: {format_php(s.p05, 0)} to {format_php(s.p95, 0)}",
+            "Probability of Financial Loss",
+            format_pct(s.prob_loss),
+            "Share of cycles with NI < ₱0",
+            tone="negative" if s.prob_loss > 0.05 else "neutral",
         )
     with k4:
         render_metric_tile(
-            "Probability of Financial Loss",
-            format_pct(s.prob_loss),
-            f"Expected shortfall (5%): {format_php(s.expected_shortfall_5pct)}",
-            tone="negative" if s.prob_loss > 0.05 else "neutral",
+            "Standard Deviation",
+            format_php(s.std),
+            "Cycle-to-cycle income variability",
         )
 
-    c_cdf, c_pct = st.columns([1.1, 1.0])
-    with c_cdf:
-        st.plotly_chart(build_cdf_chart(res, height=360), width="stretch")
-    with c_pct:
-        st.plotly_chart(build_percentile_profile_chart(res, height=360), width="stretch")
+    st.markdown("---")
 
-    st.caption(
-        f"Standard Deviation ({format_php(s.std)}) reflects cycle-to-cycle income variability; "
-        f"Monte Carlo Standard Error ({format_php(s.mcse)} = SD / √N) reflects numerical precision of the estimated mean. "
-        "Do not interpret the confidence interval for the mean as a prediction interval for an individual harvest."
+    # ==================================================================
+    # SECTION B — NET INCOME DISTRIBUTION
+    # ==================================================================
+    st.markdown("### B. Net Income Distribution")
+    st.plotly_chart(build_net_income_distribution_chart(res, height=400), width="stretch")
+    st.markdown(_interpret_distribution(res))
+
+    st.markdown("---")
+
+    # ==================================================================
+    # SECTION C — FINANCIAL RISK SUMMARY
+    # ==================================================================
+    st.markdown("### C. Financial Risk Summary")
+    risk_rows = [
+        {
+            "Risk Indicator": "Probability of Financial Loss — P(NI < 0)",
+            "Value": format_pct(s.prob_loss),
+            "Plain-Language Meaning": "Estimated share of harvest cycles where production costs exceed gross copra revenue.",
+        },
+        {
+            "Risk Indicator": "Probability of Positive Net Income — P(NI > 0)",
+            "Value": format_pct(s.prob_positive),
+            "Plain-Language Meaning": "Estimated share of harvest cycles generating a positive net return after all costs.",
+        },
+        {
+            "Risk Indicator": "5th Percentile (Downside Return)",
+            "Value": format_php(s.p05),
+            "Plain-Language Meaning": "Only 5% of simulated harvest cycles fall below this net income level.",
+        },
+        {
+            "Risk Indicator": "95th Percentile (Upside Return)",
+            "Value": format_php(s.p95),
+            "Plain-Language Meaning": "95% of simulated harvest cycles fall at or below this net income level.",
+        },
+        {
+            "Risk Indicator": "Expected Shortfall (Lowest 5% Tail)",
+            "Value": format_php(s.expected_shortfall_5pct),
+            "Plain-Language Meaning": "Average net income during the worst 5% of simulated harvest cycles.",
+        },
+    ]
+    st.dataframe(pd.DataFrame(risk_rows), width="stretch", hide_index=True)
+
+    st.markdown("---")
+
+    # ==================================================================
+    # SECTION D — GROSS REVENUE VS. NET INCOME
+    # ==================================================================
+    st.markdown("### D. Gross Revenue vs. Net Income")
+    dc1, dc2 = st.columns([1.4, 1.0])
+    with dc1:
+        scatter_view = st.segmented_control(
+            "Display mode",
+            options=["Individual Observations", "2D Density View"],
+            default="Individual Observations",
+            key="res_scatter_view",
+            label_visibility="collapsed",
+        ) or "Individual Observations"
+    with dc2:
+        show_trend = st.checkbox("Show descriptive linear reference line", value=True, key="res_scatter_trend")
+
+    mode_key = "density" if scatter_view == "2D Density View" else "scatter"
+    st.plotly_chart(
+        build_revenue_vs_income_chart(res, view_mode=mode_key, show_trend=show_trend, height=410),
+        width="stretch",
     )
 
-    def _format_metric_df(raw_tbl):
-        tbl = raw_tbl.copy()
-        vals = []
-        for _, row in tbl.iterrows():
-            u, v = row["Unit"], row["Value"]
-            if u == "PHP/cycle" and isinstance(v, (int, float)):
-                vals.append(format_php(float(v)))
-            elif u == "Probability" and isinstance(v, (int, float)):
-                vals.append(format_pct(float(v)))
-            elif isinstance(v, float):
-                vals.append(f"{v:.4f}")
-            else:
-                vals.append(str(v))
-        tbl["Value"] = vals
-        return tbl
+    st.markdown("---")
 
-    t_col1, t_col2 = st.columns(2)
-    with t_col1:
-        st.markdown("#### Descriptive Statistics")
-        st.dataframe(_format_metric_df(s.to_descriptive_table()), width="stretch", hide_index=True)
-    with t_col2:
-        st.markdown("#### Financial Risk & Reliability Metrics")
-        st.dataframe(_format_metric_df(s.to_risk_table()), width="stretch", hide_index=True)
+    # ==================================================================
+    # SECTION E — SCENARIO ANALYSIS
+    # ==================================================================
+    st.markdown("### E. Scenario Analysis")
+    sc1, sc2 = st.columns([1.1, 2.0])
+    with sc1:
+        include_all = st.checkbox("Include all 6 stress scenarios", value=False, key="res_scen_all")
+    with sc2:
+        run_scen = st.button("Calculate Scenarios", type="secondary", key="btn_res_scen")
 
+    expected_scen_tag = f"{res.simulation_id}_{'all' if include_all else 'core'}"
+    if run_scen:
+        with st.spinner("Running scenario simulations..."):
+            run_or_get_scenarios(st.session_state, res, include_all_six=include_all)
 
-def _render_distribution_tab(res: SimulationResult) -> None:
-    """Tab 2: Net Income Histogram + KDE, Running Mean Trace, Input Distributions, and Revenue vs. Income."""
-    df = res.dataframe
-
-    st.plotly_chart(build_net_income_distribution_chart(res, height=410), width="stretch")
-    st.plotly_chart(build_running_mean_convergence_chart(res, height=340), width="stretch")
-
-    c_y, c_p, c_c = st.columns(3)
-    with c_y:
-        y_vals = df["Simulated Yield"].to_numpy()
-        st.plotly_chart(
-            build_prebinned_input_histogram(y_vals, "Copra Yield Distribution", "Yield (kg / cycle)", SECONDARY_GREEN, f"Mean: {y_vals.mean():,.1f}", currency_x=False),
-            width="stretch",
+    if st.session_state.get("scenario_sim_id") == expected_scen_tag and st.session_state.get("scenario_df") is not None:
+        scen_df = st.session_state["scenario_df"]
+        st.plotly_chart(build_scenario_comparison_chart(scen_df, height=355), width="stretch")
+        disp_scen = pd.DataFrame(
+            {
+                "Scenario": scen_df["Scenario"],
+                "Mean Net Income": scen_df["Mean Net Income"].map(format_php),
+                "Median Net Income": scen_df["Median Net Income"].map(format_php),
+                "Probability of Loss": scen_df["Probability of Financial Loss"].map(format_pct),
+                "5th Percentile": scen_df["5th Percentile"].map(format_php),
+            }
         )
-    with c_p:
-        p_vals = df["Simulated Selling Price"].to_numpy()
-        st.plotly_chart(
-            build_prebinned_input_histogram(p_vals, "Farmgate Price Distribution", "Price (PHP / kg)", PRIMARY_GREEN, f"Mean: ₱{p_vals.mean():,.2f}", currency_x=True),
-            width="stretch",
-        )
-    with c_c:
-        c_vals = df["Total Production Cost"].to_numpy()
-        st.plotly_chart(
-            build_prebinned_input_histogram(c_vals, "Production Cost Distribution", "Total Cost (PHP / cycle)", SLATE, f"Mean: ₱{c_vals.mean():,.0f}", currency_x=True),
-            width="stretch",
+        st.dataframe(disp_scen, width="stretch", hide_index=True)
+    else:
+        st.info(
+            "Scenario comparison has not yet been calculated for this simulation run. "
+            "Click **Calculate Scenarios** above to compare Baseline, Favorable, and Unfavorable conditions."
         )
 
-    st.plotly_chart(build_revenue_vs_income_chart(res, height=370), width="stretch")
+    st.markdown("---")
 
-
-def _render_scenarios_tab(cfg: SimulationConfig) -> None:
-    """Tab 3: Six configurable scenarios."""
-    if "scenario_defs" not in st.session_state:
-        st.session_state["scenario_defs"] = default_scenarios()
-    scenarios: List[ScenarioDefinition] = st.session_state["scenario_defs"]
-
-    with st.expander("Customize scenario factors"):
-        updated: List[ScenarioDefinition] = []
-        for idx, sc in enumerate(scenarios):
-            st.markdown(f"**{sc.name}** — {sc.description}")
-            c1, c2, c3, c4, c5 = st.columns([1, 1, 1, 1, 1.1])
-            with c1:
-                ym = st.number_input("Yield", 0.10, 3.00, float(sc.yield_multiplier), 0.05, key=f"an_sy_{idx}")
-            with c2:
-                pm = st.number_input("Price", 0.10, 3.00, float(sc.price_multiplier), 0.05, key=f"an_sp_{idx}")
-            with c3:
-                cm = st.number_input("Cost", 0.10, 3.00, float(sc.cost_multiplier), 0.05, key=f"an_sc_{idx}")
-            with c4:
-                dm = st.number_input("Spread", 0.50, 2.50, float(sc.dispersion_multiplier), 0.05, key=f"an_sd_{idx}")
-            with c5:
-                ill = st.checkbox("Illustrative", bool(sc.is_illustrative), key=f"an_si_{idx}")
-            updated.append(ScenarioDefinition(sc.name, sc.description, float(ym), float(pm), float(cm), float(dm), bool(ill)))
-        st.session_state["scenario_defs"] = updated
-        scenarios = updated
-
-    if st.button("Run Scenario Comparison", type="primary"):
-        with st.spinner(f"Simulating 6 scenarios ({cfg.n_iterations:,} iterations each)..."):
-            comp_df, scen_results = run_scenario_analysis(cfg, scenarios)
-            st.session_state["scenario_df"] = comp_df
-            st.session_state["scenario_results"] = scen_results
-
-    comp_df = st.session_state.get("scenario_df")
-    if comp_df is None or comp_df.empty:
-        st.caption("Click **Run Scenario Comparison** to evaluate Typical, Favorable, Unfavorable, Price Sensitivity, Yield Sensitivity, and Combined Uncertainty scenarios.")
-        return
-
-    c1, c2 = st.columns(2)
-    with c1:
-        fig_bar = go.Figure()
-        fig_bar.add_trace(go.Bar(name="Mean Net Income", x=comp_df["Scenario"], y=comp_df["Mean Net Income"], marker_color=PRIMARY_GREEN))
-        fig_bar.add_trace(go.Scatter(name="5th Percentile", x=comp_df["Scenario"], y=comp_df["5th Percentile"], mode="markers+lines", marker=dict(color=LOSS_RED, size=7), line=dict(color=LOSS_RED, dash="dot")))
-        fig_bar.add_trace(go.Scatter(name="95th Percentile", x=comp_df["Scenario"], y=comp_df["95th Percentile"], mode="markers+lines", marker=dict(color=AMBER, size=7), line=dict(color=AMBER, dash="dot")))
-        fig_bar.add_hline(y=0, line_width=1.2, line_dash="dash", line_color=CHARCOAL)
-        apply_plotly_theme(fig_bar, "Net Income Across Scenarios", y_title="Net Income (PHP / cycle)", height=370, currency_y=True)
-        fig_bar.update_xaxes(tickangle=-18)
-        st.plotly_chart(fig_bar, width="stretch")
-
-    with c2:
-        fig_loss = go.Figure(
-            go.Bar(
-                x=comp_df["Scenario"],
-                y=comp_df["Probability of Financial Loss"] * 100.0,
-                marker_color=LOSS_RED,
-                text=[f"{v*100:.1f}%" for v in comp_df["Probability of Financial Loss"]],
-                textposition="outside",
-            )
-        )
-        apply_plotly_theme(fig_loss, "Financial Loss Probability by Scenario", y_title="Loss Probability (%)", height=370, show_legend=False)
-        fig_loss.update_xaxes(tickangle=-18)
-        st.plotly_chart(fig_loss, width="stretch")
-
-    disp = comp_df[
-        ["Scenario", "Classification", "Mean Net Income", "Median Net Income", "Standard Deviation", "Probability of Financial Loss", "5th Percentile", "95th Percentile"]
-    ].copy()
-    for col in ["Mean Net Income", "Median Net Income", "Standard Deviation", "5th Percentile", "95th Percentile"]:
-        disp[col] = disp[col].apply(format_php)
-    disp["Probability of Financial Loss"] = disp["Probability of Financial Loss"].apply(format_pct)
-    st.dataframe(disp, width="stretch", hide_index=True)
-
-
-def _render_sensitivity_tab(cfg: SimulationConfig, res: SimulationResult) -> None:
-    """Tab 4: Tornado, OAT, Combined Yield x Price, and Rank Correlation."""
-    dep_txt = "Correlated inputs (Gaussian copula)" if cfg.use_copula else "Independent inputs (default)"
-    st.caption(f"Dependence assumption: **{dep_txt}**.")
-
-    s1, s2 = st.columns([1.4, 1.0])
-    with s1:
-        swing_pct = st.slider("Sensitivity test swing (+/- %)", 5, 40, 20, 5, key="an_swing") / 100.0
-    with s2:
+    # ==================================================================
+    # SECTION F — SENSITIVITY ANALYSIS
+    # ==================================================================
+    st.markdown("### F. Sensitivity Analysis")
+    sf1, sf2 = st.columns([1.0, 2.2])
+    with sf1:
+        swing_pct = float(st.number_input("Input swing (±%)", min_value=5.0, max_value=40.0, value=20.0, step=5.0, key="res_sens_swing"))
+    with sf2:
         st.write("")
-        run_s = st.button("Run Sensitivity Analysis", type="primary", width="stretch")
+        run_sens = st.button("Calculate Sensitivity", type="secondary", key="btn_res_sens")
 
-    if run_s:
-        n_s = min(cfg.n_iterations, 10_000)
-        with st.spinner("Computing Tornado, single-factor, combined, and rank correlation analyses..."):
-            st.session_state["oat_df"] = run_oat_sensitivity(cfg, n_iterations_override=n_s)
-            base_m, tor_df = compute_tornado_data(cfg, swing_pct=swing_pct, n_iterations_override=n_s)
-            st.session_state["tornado_base"] = base_m
-            st.session_state["tornado_df"] = tor_df
-            mg, lg = run_combined_sensitivity(cfg, n_iterations_override=n_s)
-            st.session_state["combined_mean_grid"] = mg
-            st.session_state["combined_loss_grid"] = lg
-            st.session_state["corr_df"] = compute_correlation_analysis(res)
+    expected_sens_tag = f"{res.simulation_id}_{swing_pct:.1f}"
+    if run_sens:
+        with st.spinner("Evaluating variable sensitivity..."):
+            run_or_get_sensitivity(st.session_state, res, swing_pct=swing_pct)
 
-    tor_df = st.session_state.get("tornado_df")
-    oat_df = st.session_state.get("oat_df")
-    corr_df = st.session_state.get("corr_df")
+    if st.session_state.get("sensitivity_sim_id") == expected_sens_tag and st.session_state.get("tornado_df") is not None:
+        tor_df = st.session_state["tornado_df"]
+        st.plotly_chart(build_sensitivity_tornado_chart(tor_df, swing_pct=swing_pct, height=350), width="stretch")
+        st.caption(
+            "Note: Sensitivity results describe how simulated net income responds to controlled variations in "
+            "copra price, yield, and production costs under the model's assumptions; they do not establish real-world causation."
+        )
+    else:
+        st.info(
+            "Sensitivity analysis has not yet been calculated for this simulation run. "
+            "Click **Calculate Sensitivity** above to evaluate the relative influence of price, yield, and production costs."
+        )
 
-    if tor_df is None or oat_df is None:
-        st.caption("Click **Run Sensitivity Analysis** to rank how strongly yield, selling price, and costs affect net income.")
-        return
+    st.markdown("---")
 
-    base_m = st.session_state["tornado_base"]
-    fig_tor = go.Figure()
-    fig_tor.add_trace(go.Bar(y=tor_df["Input Variable"], x=tor_df["Low Delta"], orientation="h", name=f"-{int(swing_pct*100)}%", marker_color=LOSS_RED))
-    fig_tor.add_trace(go.Bar(y=tor_df["Input Variable"], x=tor_df["High Delta"], orientation="h", name=f"+{int(swing_pct*100)}%", marker_color=PRIMARY_GREEN))
-    fig_tor.update_layout(barmode="overlay")
-    fig_tor.add_vline(x=0, line_width=1.3, line_color=CHARCOAL)
-    apply_plotly_theme(fig_tor, f"Key Drivers of Net Income (Baseline: {format_php(base_m)})", x_title="Change from Baseline (PHP / cycle)", height=360, currency_x=True)
-    st.plotly_chart(fig_tor, width="stretch")
-
-    with st.expander("Single-Factor Impact & Combined Yield × Price Heatmap"):
-        c_m, c_h = st.columns(2)
-        cmap = {"Copra Yield": PRIMARY_GREEN, "Farmgate Selling Price": AMBER, "Total Production Cost": LOSS_RED}
-        with c_m:
-            fig_oat = go.Figure()
-            for vname, grp in oat_df.groupby("Input Variable"):
-                fig_oat.add_trace(go.Scatter(x=grp["Change (%)"], y=grp["Mean Net Income"], mode="lines+markers", name=str(vname), line=dict(color=cmap.get(str(vname), SLATE), width=2.0)))
-            fig_oat.add_hline(y=0, line_width=1.2, line_dash="dash", line_color=CHARCOAL)
-            apply_plotly_theme(fig_oat, "Single-Factor Impact on Mean Net Income", x_title="Input Change (%)", y_title="Mean Net Income (PHP)", height=350, currency_y=True)
-            st.plotly_chart(fig_oat, width="stretch")
-        with c_h:
-            mg = st.session_state["combined_mean_grid"]
-            fig_hm = go.Figure(
-                data=go.Heatmap(
-                    z=mg.values,
-                    x=list(mg.columns),
-                    y=list(mg.index),
-                    colorscale=[[0.0, "#C96A6A"], [0.5, "#F7F7F5"], [1.0, "#2E6B47"]],
-                    zmid=0,
-                    text=[[format_php(v, 0) for v in row] for row in mg.values],
-                    texttemplate="%{text}",
-                    textfont={"size": 10},
-                    showscale=False,
-                )
-            )
-            apply_plotly_theme(fig_hm, "Combined Yield × Price Mean Net Income", height=350, show_legend=False)
-            st.plotly_chart(fig_hm, width="stretch")
-
-    with st.expander("Rank & Linear Correlation Table"):
-        st.caption("Correlation reflects statistical association in simulated draws and does not imply causation.")
-        st.dataframe(corr_df, width="stretch", hide_index=True)
-
-
-def _render_convergence_verification_tab(cfg: SimulationConfig, res: SimulationResult) -> None:
-    """Tab 5: Simulation Stability (Convergence), Analytical Verification, and Empirical Validation."""
-    st.markdown("#### Simulation Stability (Convergence)")
-    st.caption(
-        "Evaluates whether simulated estimates stabilize as iteration count increases. "
-        "Numerical stability does not prove empirical accuracy of input assumptions."
-    )
-    c1, c2, c3 = st.columns([1.2, 1.0, 1.0])
-    with c1:
-        tol = st.number_input("Stability tolerance (% mean change)", 0.05, 5.0, 0.50, 0.05, key="an_tol")
-    with c2:
-        inc_100k = st.checkbox("Include 100,000 checkpoint", value=False, key="an_100k")
-    with c3:
+    # ==================================================================
+    # SECTION G — CONVERGENCE ANALYSIS
+    # ==================================================================
+    st.markdown("### G. Convergence Analysis")
+    cg1, cg2, cg3 = st.columns([1.0, 0.9, 1.5])
+    with cg1:
+        tol_pct = float(st.number_input("Tolerance (% mean change)", min_value=0.05, max_value=5.0, value=0.50, step=0.05, key="res_conv_tol"))
+    with cg2:
         st.write("")
-        run_cv = st.button("Test Simulation Stability", type="primary", width="stretch")
+        inc_100k = st.checkbox("Include 100,000", value=False, key="res_conv_100k")
+    with cg3:
+        st.write("")
+        run_conv = st.button("Calculate Convergence", type="secondary", key="btn_res_conv")
 
-    if run_cv:
-        with st.spinner("Evaluating stability across iteration checkpoints..."):
-            st.session_state["convergence_result"] = run_convergence_analysis(cfg, tolerance_pct=float(tol), include_100k=inc_100k)
+    expected_conv_tag = f"{res.simulation_id}_{tol_pct:.2f}_{inc_100k}"
+    if run_conv:
+        with st.spinner("Evaluating convergence checkpoints..."):
+            run_or_get_convergence(st.session_state, res, tolerance_pct=tol_pct, include_100k=inc_100k)
 
-    conv = st.session_state.get("convergence_result")
-    if conv is not None:
+    if st.session_state.get("convergence_sim_id") == expected_conv_tag and st.session_state.get("convergence_result") is not None:
+        conv = st.session_state["convergence_result"]
         if conv.is_converged:
             st.success(conv.summary_text)
         else:
             st.warning(conv.summary_text)
-
-        tbl = conv.table
-        p1, p2 = st.columns(2)
-        with p1:
-            fig_m = go.Figure(
-                go.Scatter(
-                    x=tbl["Iterations (N)"],
-                    y=tbl["Mean Net Income"],
-                    mode="lines+markers",
-                    line=dict(color=PRIMARY_GREEN, width=2.1),
-                    error_y=dict(type="data", array=1.96 * tbl["Monte Carlo Standard Error (MCSE)"], visible=True, color=AMBER),
-                )
-            )
-            apply_plotly_theme(fig_m, "Mean Net Income Stability (±95% MCSE)", x_title="Iterations (log scale)", y_title="Mean Net Income (PHP)", height=320, show_legend=False, currency_y=True)
-            fig_m.update_xaxes(type="log")
-            st.plotly_chart(fig_m, width="stretch")
-        with p2:
-            fig_e = go.Figure(go.Scatter(x=tbl["Iterations (N)"], y=tbl["Monte Carlo Standard Error (MCSE)"], mode="lines+markers", line=dict(color=LOSS_RED, width=2.1)))
-            apply_plotly_theme(fig_e, "Monte Carlo Standard Error Decay", x_title="Iterations (log scale)", y_title="MCSE (PHP)", height=320, show_legend=False, currency_y=True)
-            fig_e.update_xaxes(type="log")
-            st.plotly_chart(fig_e, width="stretch")
-
-        st.dataframe(tbl, width="stretch", hide_index=True)
+        st.plotly_chart(build_convergence_chart(conv.table, tolerance_pct=tol_pct, height=340), width="stretch")
+        disp_conv = pd.DataFrame(
+            {
+                "Iterations (N)": conv.table["Iterations (N)"].map(lambda v: f"{int(v):,}"),
+                "Mean Net Income": conv.table["Mean Net Income"].map(format_php),
+                "Standard Deviation": conv.table["Standard Deviation"].map(format_php),
+                "Probability of Loss": conv.table["Probability of Financial Loss"].map(format_pct),
+                "MCSE": conv.table["Monte Carlo Standard Error (MCSE)"].map(format_php),
+            }
+        )
+        st.dataframe(disp_conv, width="stretch", hide_index=True)
+    else:
+        st.info(
+            "Numerical convergence has not yet been calculated for this simulation run. "
+            "Click **Calculate Convergence** above to verify stability across increasing iteration counts."
+        )
 
     st.markdown("---")
-    st.markdown("#### Mathematical & Computational Verification")
-    math_res = run_mathematical_verification()
-    st.session_state["math_verif"] = math_res
-    if math_res.passed:
-        st.success(math_res.message)
-    else:
-        st.error(math_res.message)
 
-    with st.expander("View Input & Computational Verification Checks"):
-        in_df = run_input_validation_checks(cfg)
-        comp_df = st.session_state.get("comp_verif_df")
-        if comp_df is None:
-            comp_df = run_computational_verification(cfg)
-            st.session_state["comp_verif_df"] = comp_df
-        st.session_state["input_val_df"] = in_df
-        vc1, vc2 = st.columns(2)
-        with vc1:
-            st.dataframe(in_df, width="stretch", hide_index=True)
-        with vc2:
-            st.dataframe(comp_df, width="stretch", hide_index=True)
+    # ==================================================================
+    # SECTION H — STATISTICAL SUMMARY
+    # ==================================================================
+    st.markdown("### H. Statistical Summary")
+    summary_rows = [
+        {"Measure": "Number of Iterations (N)", "Simulated Value": f"{s.n_iterations:,}"},
+        {"Measure": "Mean Net Income", "Simulated Value": format_php(s.mean)},
+        {"Measure": "Median Net Income (50th Percentile)", "Simulated Value": format_php(s.median)},
+        {"Measure": "Standard Deviation", "Simulated Value": format_php(s.std)},
+        {"Measure": "Minimum Net Income", "Simulated Value": format_php(s.min_val)},
+        {"Measure": "Maximum Net Income", "Simulated Value": format_php(s.max_val)},
+        {"Measure": "5th Percentile", "Simulated Value": format_php(s.p05)},
+        {"Measure": "10th Percentile", "Simulated Value": format_php(s.p10)},
+        {"Measure": "25th Percentile (Q1)", "Simulated Value": format_php(s.p25)},
+        {"Measure": "75th Percentile (Q3)", "Simulated Value": format_php(s.p75)},
+        {"Measure": "90th Percentile", "Simulated Value": format_php(s.p90)},
+        {"Measure": "95th Percentile", "Simulated Value": format_php(s.p95)},
+        {"Measure": "Probability of Financial Loss P(NI < 0)", "Simulated Value": format_pct(s.prob_loss)},
+        {"Measure": "Monte Carlo Standard Error (MCSE)", "Simulated Value": format_php(s.mcse)},
+    ]
+    st.dataframe(pd.DataFrame(summary_rows), width="stretch", hide_index=True)
 
-    st.markdown("#### Empirical Validation")
-    datasets = st.session_state.get("datasets", {})
-    emp_arrays = st.session_state.get("empirical_arrays", {})
-    obs_arr = None
-    if "farm_income" in emp_arrays and len(emp_arrays["farm_income"]) > 0:
-        obs_arr = np.asarray(emp_arrays["farm_income"], dtype=float)
-    elif "income" in datasets:
-        obs_arr = datasets["income"].cleaned_series.to_numpy(dtype=float)
-
-    if obs_arr is not None:
-        emp = run_empirical_validation(res, obs_arr)
-        st.session_state["empirical_val"] = emp
-        if emp["performed"]:
-            st.info(emp["message"])
-            st.dataframe(emp["comparison_df"], width="stretch", hide_index=True)
-        else:
-            st.warning(emp["message"])
-    else:
-        st.session_state["empirical_val"] = {"performed": False, "message": UNAVAILABLE_EMPIRICAL_STATEMENT}
-        st.warning(UNAVAILABLE_EMPIRICAL_STATEMENT)
+    st.caption(
+        "Iteration-level observations (Yield, Price, Production Costs, Gross Revenue, and Net Income) are "
+        "available via the **Export** page (.xlsx and .csv) to keep this results view fast and uncluttered."
+    )
+    e1, _ = st.columns([1.0, 2.4])
+    with e1:
+        st.button("Proceed to Export", type="primary", width="stretch", on_click=navigate_to, args=("Export",))
 
 
-def render_analysis_page() -> None:
-    """Render Analysis with lazy single-tab execution (only the active section computes & renders)."""
-    render_page_banner("Analysis", "Statistical results, income distribution, scenarios, sensitivity, and convergence.")
-
-    cfg: SimulationConfig = st.session_state["sim_config"]
-    res: SimulationResult | None = st.session_state.get("sim_result")
-
-    if res is None:
-        st.markdown(
-            '<div class="research-note">No simulation results yet. Run a Monte Carlo simulation first.</div>',
-            unsafe_allow_html=True,
-        )
-        st.button(
-            "Go to Simulation",
-            type="primary",
-            on_click=lambda: st.session_state.__setitem__("nav_section", "Simulation"),
-        )
-        return
-
-    active_tab = st.segmented_control(
-        "Analysis view",
-        options=["Results Overview", "Income Distribution", "Scenarios", "Sensitivity", "Convergence"],
-        default="Results Overview",
-        key="analysis_active_tab",
-        label_visibility="collapsed",
-    ) or "Results Overview"
-
-    if active_tab == "Results Overview":
-        _render_overview_tab(res)
-    elif active_tab == "Income Distribution":
-        _render_distribution_tab(res)
-    elif active_tab == "Scenarios":
-        _render_scenarios_tab(cfg)
-    elif active_tab == "Sensitivity":
-        _render_sensitivity_tab(cfg, res)
-    elif active_tab == "Convergence":
-        _render_convergence_verification_tab(cfg, res)
+# Preserve backward-compatible import alias
+render_analysis_page = render_results_page

@@ -8,19 +8,16 @@ import pandas as pd
 import streamlit as st
 
 from core.distributions import (
-    MIN_EMPIRICAL_FIT_N,
     DistributionSpec,
     arithmetic_to_lognormal_params,
-    fit_candidate_distributions,
     lognormal_to_arithmetic_stats,
-    sample_distribution,
     validate_distribution_spec,
 )
 from core.simulation import MAX_ITERATIONS, MIN_ITERATIONS, SimulationConfig
-from data.importer import list_excel_sheets, read_uploaded_table
+from services.state_service import get_config, navigate_to
+from ui.data_import import render_data_import_section
 from ui.municipality_map import render_municipality_map_section
-from ui.theme import AGRI_GOLD, FOREST_GREEN, MUTED_TEXT, POSITIVE_GREEN, apply_plotly_theme, render_page_banner
-import plotly.graph_objects as go
+from ui.theme import render_page_banner
 
 
 DIST_OPTIONS = {
@@ -154,22 +151,27 @@ def _render_simple_distribution(
 
 
 def render_inputs_page() -> None:
-    """Render the streamlined Inputs page with lazy section switching (no idle 3D map mount)."""
-    cfg: SimulationConfig = st.session_state["sim_config"]
+    """Render the Inputs & Data page with 3 clean sub-views: Parameters, 3D Map, and Import Data."""
+    cfg: SimulationConfig = get_config()
     raw_emp = st.session_state.setdefault("empirical_arrays", {})
 
-    render_page_banner("Inputs", "Configure model inputs or select a municipality from the Camarines Norte map.")
+    render_page_banner(
+        "Inputs & Agricultural Data",
+        "Configure simulation distributions, explore Camarines Norte municipalities, or import Excel/CSV observations.",
+    )
 
     view = st.segmented_control(
         "Input view",
-        options=["Parameters", "Camarines Norte Map"],
+        options=["Parameters", "Municipality Explorer (3D Map)", "Import Data (.xlsx / .csv)"],
         default="Parameters",
         key="inputs_view_mode",
         label_visibility="collapsed",
     ) or "Parameters"
 
-    if view == "Camarines Norte Map":
+    if view == "Municipality Explorer (3D Map)":
         render_municipality_map_section()
+    elif view == "Import Data (.xlsx / .csv)":
+        render_data_import_section()
     else:
         _render_parameter_inputs(cfg, raw_emp)
 
@@ -268,109 +270,6 @@ def _render_parameter_inputs(cfg: SimulationConfig, raw_emp: dict) -> None:
     with s4:
         cfg.farm.production_cycle = st.text_input("Production cycle (optional)", value=cfg.farm.production_cycle)
 
-    # Optional CSV / Excel import for Empirical distributions (simple, zero bureaucracy)
-    with st.expander("Import Raw Observations from CSV or Excel (Optional — for Empirical Distributions)"):
-        st.caption("Upload a CSV or Excel file and assign a numeric column to any variable for empirical sampling.")
-        uploaded = st.file_uploader("Upload .csv or .xlsx", type=["csv", "xlsx", "xls"], key="simple_emp_upload")
-        if uploaded is not None:
-            fbytes = uploaded.getvalue()
-            try:
-                sheets = list_excel_sheets(fbytes, uploaded.name)
-                sheet = st.selectbox("Worksheet", sheets, key="simple_emp_sheet") if sheets else None
-                df = read_uploaded_table(fbytes, uploaded.name, sheet_name=sheet)
-            except Exception as exc:
-                st.error(f"Could not read file: {exc}")
-                df = None
-
-            if df is not None and not df.empty:
-                st.dataframe(df.head(6), width="stretch", hide_index=True)
-                ic1, ic2, ic3 = st.columns([1.2, 1.2, 1.0])
-                with ic1:
-                    target_var = st.selectbox(
-                        "Assign to variable",
-                        ["yield", "price", "total_cost", "labor", "harvesting", "drying", "transportation", "other", "farm_income"],
-                        format_func=lambda x: "Historical Farm Income (Validation)" if x == "farm_income" else x.replace("_", " ").title(),
-                    )
-                with ic2:
-                    col_choice = st.selectbox("Numeric column", list(df.columns))
-                with ic3:
-                    st.write("")
-                    if st.button("Load Observations", width="stretch"):
-                        nums = pd.to_numeric(df[col_choice], errors="coerce").dropna()
-                        if target_var == "price":
-                            nums = nums[nums > 0]
-                        elif target_var != "farm_income":
-                            nums = nums[nums >= 0]
-                        if len(nums) == 0:
-                            st.error("No valid numeric values found in the selected column.")
-                        else:
-                            raw_emp[target_var] = nums.to_numpy(dtype=float)
-                            st.success(f"Loaded {len(nums)} valid observations for {target_var.replace('_', ' ')}.")
-
-        # Table II Goodness-of-Fit Diagnostics (Parametric Bootstrap KS test per Zeimbekakis et al., 2024)
-        fittable = [k for k in ("yield", "price", "total_cost") if k in raw_emp]
-        if fittable:
-            st.markdown("---")
-            st.markdown("**Distribution Fit Diagnostics (Parametric Bootstrap KS Test & AIC)**")
-            st.caption(
-                "Evaluates candidate distributions (Triangular, Log-normal, Normal, Uniform) using "
-                "parametric bootstrap KS p-values to account for parameter estimation from the same dataset."
-            )
-            fc1, fc2 = st.columns([1.4, 1.0])
-            with fc1:
-                fit_var = st.selectbox("Loaded dataset to evaluate", fittable, format_func=lambda x: x.replace("_", " ").title())
-            with fc2:
-                st.write("")
-                run_gof = st.button("Run Goodness-of-Fit Test", width="stretch")
-            if run_gof:
-                arr = raw_emp[fit_var]
-                vtype = "cost" if fit_var == "total_cost" else fit_var
-                if len(arr) < MIN_EMPIRICAL_FIT_N:
-                    st.warning(f"Only n={len(arr)} observations available (minimum {MIN_EMPIRICAL_FIT_N} required for distribution fitting).")
-                else:
-                    with st.spinner("Running parametric bootstrap goodness-of-fit diagnostics..."):
-                        st.session_state[f"gof_{fit_var}"] = fit_candidate_distributions(arr, variable_type=vtype, n_bootstrap=150, seed=cfg.seed)
-            gof_res = st.session_state.get(f"gof_{fit_var}")
-            if gof_res and gof_res.get("results"):
-                if gof_res["warning"]:
-                    st.warning(gof_res["warning"])
-                st.dataframe(gof_res["results_df"], width="stretch", hide_index=True)
-
-    # Preview configured input distributions right on Inputs
-    with st.expander("Preview Configured Input Distributions", expanded=False):
-        rng_prev = np.random.default_rng(cfg.seed)
-        pv1, pv2, pv3 = st.columns(3)
-        try:
-            with pv1:
-                y_draws = sample_distribution(cfg.yield_dist, 4_000, rng_prev)
-                fy = go.Figure(go.Histogram(x=y_draws, nbinsx=35, marker_color=POSITIVE_GREEN, opacity=0.84))
-                fy.add_vline(x=float(np.mean(y_draws)), line_width=1.6, line_color=AGRI_GOLD, annotation_text=f"Mean: {np.mean(y_draws):,.1f}")
-                apply_plotly_theme(fy, "Preview: Copra Yield", x_title="kg / cycle", y_title="Frequency", height=260, show_legend=False)
-                st.plotly_chart(fy, width="stretch")
-            with pv2:
-                p_draws = sample_distribution(cfg.price_dist, 4_000, rng_prev)
-                fp = go.Figure(go.Histogram(x=p_draws, nbinsx=35, marker_color=FOREST_GREEN, opacity=0.84))
-                fp.add_vline(x=float(np.mean(p_draws)), line_width=1.6, line_color=AGRI_GOLD, annotation_text=f"Mean: ₱{np.mean(p_draws):,.2f}")
-                apply_plotly_theme(fp, "Preview: Farmgate Price", x_title="PHP / kg", y_title="Frequency", height=260, show_legend=False, currency_x=True)
-                st.plotly_chart(fp, width="stretch")
-            with pv3:
-                if cfg.cost_mode == "total":
-                    c_draws = sample_distribution(cfg.total_cost_dist, 4_000, rng_prev)
-                else:
-                    c_draws = (
-                        sample_distribution(cfg.labor_dist, 4_000, rng_prev)
-                        + sample_distribution(cfg.harvesting_dist, 4_000, rng_prev)
-                        + sample_distribution(cfg.drying_dist, 4_000, rng_prev)
-                        + sample_distribution(cfg.transportation_dist, 4_000, rng_prev)
-                        + sample_distribution(cfg.other_dist, 4_000, rng_prev)
-                    )
-                fc = go.Figure(go.Histogram(x=c_draws, nbinsx=35, marker_color=MUTED_TEXT, opacity=0.84))
-                fc.add_vline(x=float(np.mean(c_draws)), line_width=1.6, line_color=AGRI_GOLD, annotation_text=f"Mean: ₱{np.mean(c_draws):,.0f}")
-                apply_plotly_theme(fc, "Preview: Production Cost", x_title="PHP / cycle", y_title="Frequency", height=260, show_legend=False, currency_x=True)
-                st.plotly_chart(fc, width="stretch")
-        except Exception as exc:
-            st.warning(f"Fix invalid input parameters above to preview distributions: {exc}")
-
     st.write("")
     b1, _ = st.columns([1.0, 2.4])
     with b1:
@@ -378,5 +277,6 @@ def _render_parameter_inputs(cfg: SimulationConfig, raw_emp: dict) -> None:
             "Continue to Simulation",
             type="primary",
             width="stretch",
-            on_click=lambda: st.session_state.__setitem__("nav_section", "Simulation"),
+            on_click=navigate_to,
+            args=("Simulation",),
         )
