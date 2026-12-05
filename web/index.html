@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Copra Risk Analytics — Camarines Norte</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div>
+        <div class="brand-title">COPRA RISK ANALYTICS</div>
+        <div class="brand-sub">Camarines Norte Monte Carlo Income Simulator</div>
+      </div>
+      <nav class="top-nav" id="top-nav">
+        <button class="nav-btn active" data-page="overview">Overview</button>
+        <button class="nav-btn" data-page="inputs">Inputs</button>
+        <button class="nav-btn" data-page="simulation">Simulation</button>
+        <button class="nav-btn" data-page="analysis">Analysis</button>
+        <button class="nav-btn" data-page="export">Export</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. OVERVIEW -->
+    <section id="page-overview" class="page active">
+      <div class="page-head">
+        <h1>Overview</h1>
+        <p>Monte Carlo income risk simulator for Camarines Norte copra farming.</p>
+      </div>
+      <div id="overview-empty" class="notice">
+        No simulation completed yet. Configure inputs or run the baseline 10,000-iteration model.
+        <div style="margin-top:0.7rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="goPage('inputs')">Configure Inputs</button>
+          <button class="btn btn-secondary" onclick="goPage('simulation')">Go to Simulation</button>
+        </div>
+      </div>
+      <div id="overview-results" class="hidden">
+        <div class="grid-4" id="overview-metrics"></div>
+        <div class="chart-box"><div id="chart-overview-dist"></div></div>
+        <button class="btn btn-primary" onclick="goPage('analysis')">View Full Analysis</button>
+      </div>
+    </section>
+
+    <!-- 2. INPUTS -->
+    <section id="page-inputs" class="page">
+      <div class="page-head">
+        <h1>Inputs</h1>
+        <p>Configure yield, price, and cost distributions or select a Camarines Norte municipality.</p>
+      </div>
+      <div class="subtabs" id="inputs-subtabs">
+        <button class="subtab-btn active" data-sub="params">Parameters</button>
+        <button class="subtab-btn" data-sub="map">Camarines Norte 3D Map</button>
+      </div>
+
+      <!-- Inputs: Parameters -->
+      <div id="inputs-params">
+        <div class="grid-2">
+          <div class="panel">
+            <h2>Copra Yield (kg / cycle)</h2>
+            <div class="field">
+              <label>Distribution</label>
+              <select id="yield-type" onchange="renderParamFields('yield')">
+                <option value="triangular" selected>Triangular</option>
+                <option value="uniform">Uniform</option>
+                <option value="normal">Normal</option>
+                <option value="lognormal">Lognormal</option>
+              </select>
+            </div>
+            <div id="yield-params" class="row-inline"></div>
+          </div>
+
+          <div class="panel">
+            <h2>Farmgate Selling Price (PHP / kg)</h2>
+            <div class="field">
+              <label>Distribution</label>
+              <select id="price-type" onchange="renderParamFields('price')">
+                <option value="lognormal" selected>Lognormal</option>
+                <option value="triangular">Triangular</option>
+                <option value="normal">Normal</option>
+                <option value="uniform">Uniform</option>
+              </select>
+            </div>
+            <div id="price-params" class="row-inline"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Production Costs (PHP / cycle)</h2>
+          <div class="field" style="max-width:340px;">
+            <label>Cost Input Mode</label>
+            <select id="cost-mode" onchange="toggleCostMode()">
+              <option value="itemized" selected>Individual Cost Components (L + H + D + T + O)</option>
+              <option value="total">Single Total Production Cost</option>
+            </select>
+          </div>
+          <div id="cost-itemized" class="grid-3">
+            <div class="field"><label>Labor (min / mode / max)</label><div class="row-inline"><input id="c-l-min" type="number" value="2500" /><input id="c-l-mode" type="number" value="3200" /><input id="c-l-max" type="number" value="4200" /></div></div>
+            <div class="field"><label>Harvesting (min / mode / max)</label><div class="row-inline"><input id="c-h-min" type="number" value="1800" /><input id="c-h-mode" type="number" value="2400" /><input id="c-h-max" type="number" value="3200" /></div></div>
+            <div class="field"><label>Drying (min / mode / max)</label><div class="row-inline"><input id="c-d-min" type="number" value="1200" /><input id="c-d-mode" type="number" value="1800" /><input id="c-d-max" type="number" value="2500" /></div></div>
+            <div class="field"><label>Transportation (min / mode / max)</label><div class="row-inline"><input id="c-t-min" type="number" value="800" /><input id="c-t-mode" type="number" value="1200" /><input id="c-t-max" type="number" value="1800" /></div></div>
+            <div class="field"><label>Other Costs (fixed PHP)</label><input id="c-o-val" type="number" value="600" /></div>
+          </div>
+          <div id="cost-total" class="row-inline hidden" style="max-width:480px;">
+            <div class="field"><label>Minimum (PHP)</label><input id="c-tot-min" type="number" value="7000" /></div>
+            <div class="field"><label>Most Likely (PHP)</label><input id="c-tot-mode" type="number" value="9200" /></div>
+            <div class="field"><label>Maximum (PHP)</label><input id="c-tot-max" type="number" value="12500" /></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Simulation Settings</h2>
+          <div class="grid-4">
+            <div class="field"><label>Iterations (N)</label><input id="sim-n" type="number" min="1000" max="1000000" step="1000" value="10000" /></div>
+            <div class="field"><label>Random Seed</label><input id="sim-seed" type="number" min="0" value="42" /></div>
+            <div class="field"><label>Reference Farm</label><input id="farm-id" type="text" value="Reference Farm CN-01" /></div>
+            <div class="field"><label>Production Cycle</label><input id="farm-cycle" type="text" value="Quarterly Harvest Cycle" /></div>
+          </div>
+          <button class="btn btn-primary" onclick="goPage('simulation')">Continue to Simulation</button>
+        </div>
+      </div>
+
+      <!-- Inputs: 3D MapLibre Map -->
+      <div id="inputs-map" class="hidden">
+        <div class="grid-3" style="margin-bottom:0.75rem;">
+          <div class="field">
+            <label>Map Layer</label>
+            <select id="map-mode" onchange="refreshMapData()">
+              <option value="Copra Price" selected>Copra Price</option>
+              <option value="Default">Default Boundaries</option>
+              <option value="Copra Yield">Copra Yield</option>
+              <option value="Production Cost">Production Cost</option>
+              <option value="Income Risk">Income Risk</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Observation Year</label>
+            <select id="map-year" onchange="refreshMapData()">
+              <option value="">All Years (2016–2025 Avg)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Selected Municipality</label>
+            <select id="map-muni-select" onchange="selectMunicipality(this.value)"></select>
+          </div>
+        </div>
+
+        <div class="map-layout">
+          <div class="map-shell">
+            <div id="cn-map"></div>
+            <div id="map-hover" class="map-hover"></div>
+            <div id="map-legend" class="map-legend"></div>
+          </div>
+
+          <div class="panel" id="muni-panel">
+            <h2 id="muni-title">Select a Municipality</h2>
+            <div id="muni-body" class="muted">Click any municipality on the 3D map to view its records.</div>
+            <div id="muni-trend-wrap" class="chart-box hidden" style="margin-top:0.6rem;"><div id="chart-muni-trend"></div></div>
+            <div id="muni-transfer-box" class="hidden" style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px solid var(--border);">
+              <label style="display:flex; gap:0.45rem; align-items:center; font-size:0.82rem; margin-bottom:0.5rem;">
+                <input type="checkbox" id="muni-confirm-chk" />
+                <span>Confirm transferring this municipality's available data to simulation inputs</span>
+              </label>
+              <button class="btn btn-primary" id="btn-use-muni" onclick="useMunicipalityForSim()">Use Data for Simulation</button>
+              <div id="muni-transfer-msg" class="muted" style="margin-top:0.4rem;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. SIMULATION -->
+    <section id="page-simulation" class="page">
+      <div class="page-head">
+        <h1>Simulation</h1>
+        <p>Execute vectorized Python Monte Carlo iterations and inspect live convergence.</p>
+      </div>
+      <div class="panel">
+        <div class="row-inline" style="margin-bottom:0.75rem;">
+          <div class="field"><label>Iterations (N)</label><input id="run-n" type="number" min="1000" max="1000000" step="1000" value="10000" /></div>
+          <div class="field"><label>Random Seed</label><input id="run-seed" type="number" min="0" value="42" /></div>
+          <div class="field" style="flex:0 0 auto;"><button class="btn btn-primary" id="btn-run-sim" onclick="runSimulation()">Run Monte Carlo Simulation</button></div>
+        </div>
+        <div id="sim-status" class="muted">Ready.</div>
+      </div>
+
+      <div id="sim-output" class="hidden">
+        <div class="grid-4" id="sim-metrics"></div>
+        <div class="grid-2">
+          <div class="chart-box"><div id="chart-sim-dist"></div></div>
+          <div class="chart-box"><div id="chart-sim-trace"></div></div>
+        </div>
+        <button class="btn btn-secondary" onclick="goPage('analysis')">Open Analysis</button>
+      </div>
+    </section>
+
+    <!-- 4. ANALYSIS -->
+    <section id="page-analysis" class="page">
+      <div class="page-head">
+        <h1>Analysis</h1>
+        <p>Descriptive statistics, risk quantiles, scenarios, sensitivity, and convergence.</p>
+      </div>
+      <div id="analysis-empty" class="notice">
+        Run a simulation first to inspect statistical analysis.
+        <div style="margin-top:0.6rem;"><button class="btn btn-primary" onclick="goPage('simulation')">Go to Simulation</button></div>
+      </div>
+      <div id="analysis-content" class="hidden">
+        <div class="subtabs" id="analysis-subtabs">
+          <button class="subtab-btn active" data-atab="overview">Results Overview</button>
+          <button class="subtab-btn" data-atab="dist">Income Distribution</button>
+          <button class="subtab-btn" data-atab="scenarios">Scenarios</button>
+          <button class="subtab-btn" data-atab="sensitivity">Sensitivity</button>
+          <button class="subtab-btn" data-atab="convergence">Convergence</button>
+        </div>
+
+        <div id="atab-overview" class="atab">
+          <div class="grid-4" id="an-metrics"></div>
+          <div class="grid-2">
+            <div class="chart-box"><div id="chart-an-cdf"></div></div>
+            <div class="chart-box"><div id="chart-an-quantiles"></div></div>
+          </div>
+          <div class="panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.55rem;">
+              <h2 style="margin:0; border:none; padding:0;">Simulation Results Summary — Equations (5)–(7)</h2>
+              <button class="btn btn-secondary" id="btn-copy-latex" onclick="copyResultsLatex()" style="padding:0.32rem 0.7rem; font-size:0.8rem;">Copy IEEE LaTeX Table</button>
+            </div>
+            <div class="table-wrap" id="tbl-concise"></div>
+            <div id="latex-copy-msg" class="muted" style="margin-top:0.35rem;"></div>
+          </div>
+        </div>
+
+        <div id="atab-dist" class="atab hidden">
+          <div class="chart-box"><div id="chart-an-hist"></div></div>
+          <div class="grid-3">
+            <div class="chart-box"><div id="chart-an-yield"></div></div>
+            <div class="chart-box"><div id="chart-an-price"></div></div>
+            <div class="chart-box"><div id="chart-an-cost"></div></div>
+          </div>
+          <div class="chart-box"><div id="chart-an-scatter"></div></div>
+        </div>
+
+        <div id="atab-scenarios" class="atab hidden">
+          <div style="margin-bottom:0.8rem;"><button class="btn btn-primary" id="btn-run-scen" onclick="runScenarios()">Run 6 Scenarios</button></div>
+          <div id="scen-results" class="hidden">
+            <div class="grid-2">
+              <div class="chart-box"><div id="chart-scen-mean"></div></div>
+              <div class="chart-box"><div id="chart-scen-loss"></div></div>
+            </div>
+            <div class="panel"><h2>Scenario Comparison</h2><div class="table-wrap" id="tbl-scen"></div></div>
+          </div>
+        </div>
+
+        <div id="atab-sensitivity" class="atab hidden">
+          <div class="row-inline" style="max-width:420px; margin-bottom:0.8rem;">
+            <div class="field"><label>Swing Range (+/- %)</label><input id="sens-swing" type="number" min="5" max="40" step="5" value="20" /></div>
+            <div class="field" style="flex:0 0 auto;"><button class="btn btn-primary" id="btn-run-sens" onclick="runSensitivity()">Run Sensitivity</button></div>
+          </div>
+          <div id="sens-results" class="hidden">
+            <div class="grid-2">
+              <div class="chart-box"><div id="chart-sens-tornado"></div></div>
+              <div class="chart-box"><div id="chart-sens-heatmap"></div></div>
+            </div>
+            <div class="panel"><h2>Rank & Linear Correlations</h2><div class="table-wrap" id="tbl-corr"></div></div>
+          </div>
+        </div>
+
+        <div id="atab-convergence" class="atab hidden">
+          <div class="row-inline" style="max-width:520px; margin-bottom:0.8rem;">
+            <div class="field"><label>Tolerance (% mean change)</label><input id="conv-tol" type="number" min="0.05" max="5" step="0.05" value="0.50" /></div>
+            <div class="field"><label><input type="checkbox" id="conv-100k" /> Include 100,000</label></div>
+            <div class="field" style="flex:0 0 auto;"><button class="btn btn-primary" id="btn-run-conv" onclick="runConvergence()">Run Convergence & Verification</button></div>
+          </div>
+          <div id="conv-results" class="hidden">
+            <div id="conv-banner" class="notice ok"></div>
+            <div class="grid-2">
+              <div class="chart-box"><div id="chart-conv-mean"></div></div>
+              <div class="chart-box"><div id="chart-conv-mcse"></div></div>
+            </div>
+            <div class="panel"><h2>Convergence Checkpoints</h2><div class="table-wrap" id="tbl-conv"></div></div>
+            <div class="panel"><h2>Verification & Validation</h2><div id="verif-summary"></div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. EXPORT -->
+    <section id="page-export" class="page">
+      <div class="page-head">
+        <h1>Export</h1>
+        <p>Download Excel workbooks, raw CSV iterations, statistical summaries, or PDF reports.</p>
+      </div>
+      <div id="export-empty" class="notice">
+        Run a simulation first to enable exports.
+        <div style="margin-top:0.6rem;"><button class="btn btn-primary" onclick="goPage('simulation')">Go to Simulation</button></div>
+      </div>
+      <div id="export-ready" class="hidden">
+        <div id="export-meta" class="notice ok"></div>
+        <div class="grid-2">
+          <div class="panel">
+            <h2>Complete Excel Workbook (.xlsx)</h2>
+            <p class="muted">8 formatted worksheets: Summary, Parameters, Raw Results, Descriptive Stats, Risk Metrics, Scenarios, Sensitivity, Convergence.</p>
+            <a class="btn btn-primary" href="/api/export/excel">Download Excel Workbook</a>
+          </div>
+          <div class="panel">
+            <h2>Raw Simulation CSV (.csv)</h2>
+            <p class="muted">All simulated harvest cycles (Yield, Price, Costs, Gross Revenue, Net Income).</p>
+            <a class="btn btn-secondary" href="/api/export/csv">Download Raw CSV</a>
+          </div>
+          <div class="panel">
+            <h2>Statistical Summary (.csv)</h2>
+            <p class="muted">Aggregated descriptive and financial risk measures.</p>
+            <a class="btn btn-secondary" href="/api/export/summary-csv">Download Summary CSV</a>
+          </div>
+          <div class="panel">
+            <h2>PDF Research Report (.pdf)</h2>
+            <p class="muted">Formatted academic summary with embedded net income charts and verification.</p>
+            <a class="btn btn-secondary" href="/api/export/pdf">Download PDF Report</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
