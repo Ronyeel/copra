@@ -382,8 +382,8 @@ async function initMapIfNeeded() {
       sources: {},
       layers: [{ id: "bg", type: "background", paint: { "background-color": "#EFE9DC" } }],
     },
-    center: [122.72, 14.14],
-    zoom: 8.85,
+    center: [122.72, 14.13],
+    zoom: 9.25,
     pitch: 30,
     bearing: -4,
     antialias: true,
@@ -409,14 +409,9 @@ async function initMapIfNeeded() {
       source: "cn-munis",
       paint: {
         "fill-extrusion-color": ["coalesce", ["feature-state", "color"], "#2B5B38"],
-        "fill-extrusion-height": [
-          "case",
-          ["boolean", ["feature-state", "hover"], false],
-          ["+", ["coalesce", ["feature-state", "height"], 600], 350],
-          ["coalesce", ["feature-state", "height"], 600],
-        ],
+        "fill-extrusion-height": ["coalesce", ["feature-state", "height"], 600],
         "fill-extrusion-base": 0,
-        "fill-extrusion-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 1.0, 0.92],
+        "fill-extrusion-opacity": 0.92,
       },
     });
     mapInstance.addLayer({
@@ -451,14 +446,20 @@ async function initMapIfNeeded() {
     });
 
     const badge = document.getElementById("map-hover");
+    const _baseHeight = (id) => {
+      const h = (latestMapData && latestMapData.heights && latestMapData.heights[id]) || 600;
+      return id === selectedMuni ? Math.max(h + 550, 1300) : h;
+    };
     mapInstance.on("mousemove", "muni-extrusion", (e) => {
       mapInstance.getCanvas().style.cursor = "pointer";
       if (!e.features || !e.features.length) return;
       const mid = e.features[0].properties.muni_id;
       const mname = e.features[0].properties.name;
-      if (mapHoveredId && mapHoveredId !== mid) mapInstance.setFeatureState({ source: "cn-munis", id: mapHoveredId }, { hover: false });
+      if (mapHoveredId && mapHoveredId !== mid) {
+        mapInstance.setFeatureState({ source: "cn-munis", id: mapHoveredId }, { hover: false, height: _baseHeight(mapHoveredId) });
+      }
       mapHoveredId = mid;
-      mapInstance.setFeatureState({ source: "cn-munis", id: mid }, { hover: true });
+      mapInstance.setFeatureState({ source: "cn-munis", id: mid }, { hover: true, height: _baseHeight(mid) + 350 });
 
       const tip = (latestMapData && latestMapData.tooltips && latestMapData.tooltips[mid]) || "No data";
       const tier = latestMapData && latestMapData.tiers ? latestMapData.tiers[mid] : null;
@@ -494,7 +495,9 @@ async function initMapIfNeeded() {
     });
     mapInstance.on("mouseleave", "muni-extrusion", () => {
       mapInstance.getCanvas().style.cursor = "";
-      if (mapHoveredId) mapInstance.setFeatureState({ source: "cn-munis", id: mapHoveredId }, { hover: false });
+      if (mapHoveredId) {
+        mapInstance.setFeatureState({ source: "cn-munis", id: mapHoveredId }, { hover: false, height: _baseHeight(mapHoveredId) });
+      }
       mapHoveredId = null;
       badge.style.display = "none";
     });
