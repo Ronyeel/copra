@@ -33,7 +33,7 @@ def _render_header_and_nav() -> str:
     st.markdown(
         '<div class="app-topbar">'
         '<span class="brand-name">COPRA RISK ANALYTICS</span>'
-        '<span class="brand-sub">Camarines Norte Monte Carlo Income Simulator</span>'
+        '<span class="brand-sub">By RR-EL</span>'
         "</div>",
         unsafe_allow_html=True,
     )
