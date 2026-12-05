@@ -181,12 +181,7 @@ def render_municipality_map_section() -> None:
                 tone="negative" if summary.sim_loss_prob > 0.05 else "positive",
             )
 
-        # 5. Provenance & Explicit Transfer to Simulation Config
-        src_file = muni_tables.get("price", {}).get("source_file", "Imported dataset")
-        st.caption(
-            f"Source: **{src_file}** · Records: **{summary.total_records}** · "
-            f"Period: **{summary.observation_period}**"
-        )
+        # 5. Explicit Transfer to Simulation Config
         st.markdown("---")
         confirm_transfer = st.checkbox(
             f"Confirm using available {summary.name} data to configure simulation inputs",

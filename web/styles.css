@@ -517,6 +517,20 @@ details summary {
 }
 
 /* Responsive Breakpoints */
+/* Crisp, slightly bolder Plotly SVG labels for readability */
+.js-plotly-plot .xtick text,
+.js-plotly-plot .ytick text,
+.js-plotly-plot .legendtext {
+  font-weight: 500 !important;
+  fill: var(--text) !important;
+}
+
+.js-plotly-plot .xtitle,
+.js-plotly-plot .ytitle,
+.js-plotly-plot .gtitle {
+  font-weight: 600 !important;
+}
+
 @media (max-width: 960px) {
   .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

@@ -518,7 +518,6 @@ async function selectMunicipality(muniId) {
       metricHTML("Observed Range", `${d.price.min.toFixed(2)} – ${d.price.max.toFixed(2)}`, `n = ${d.price.count} records`) +
       `</div>`;
   }
-  html += `<div class="muted">Source: <strong>${d.source_file}</strong> · Period: <strong>${d.observation_period}</strong></div>`;
   if (d.missing_years && d.missing_years.length) {
     html += `<div class="muted">Missing years (blank): ${d.missing_years.join(", ")}</div>`;
   }

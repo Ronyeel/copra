@@ -148,7 +148,7 @@
       : title;
 
     let xaxis = {
-      title: { text: xTitle, standoff: 10, font: { size: 11.5, color: CHART_THEME.text } },
+      title: { text: xTitle, standoff: 10, font: { size: 12, color: CHART_THEME.text, weight: 600 } },
       automargin: true,
       showgrid: showXGrid,
       gridcolor: CHART_THEME.grid,
@@ -157,11 +157,11 @@
       linecolor: CHART_THEME.border,
       linewidth: 1,
       zeroline: false,
-      tickfont: { color: CHART_THEME.muted, size: 11 },
+      tickfont: { color: CHART_THEME.text, size: 11.5, weight: 500 },
     };
 
     let yaxis = {
-      title: { text: yTitle, standoff: 12, font: { size: 11.5, color: CHART_THEME.text } },
+      title: { text: yTitle, standoff: 12, font: { size: 12, color: CHART_THEME.text, weight: 600 } },
       automargin: true,
       showgrid: showYGrid,
       gridcolor: CHART_THEME.grid,
@@ -170,7 +170,7 @@
       linecolor: CHART_THEME.border,
       linewidth: 1,
       zeroline: false,
-      tickfont: { color: CHART_THEME.muted, size: 11 },
+      tickfont: { color: CHART_THEME.text, size: 11.5, weight: 500 },
     };
 
     if (xFormat === "php") xaxis = formatPhpAxis(xaxis, 0);
@@ -194,7 +194,7 @@
     const layout = {
       title: {
         text: fullTitle,
-        font: { size: 13.5, color: CHART_THEME.darkGreen, family: CHART_THEME.fontFamily },
+        font: { size: 14, color: CHART_THEME.darkGreen, family: CHART_THEME.fontFamily, weight: 600 },
         x: 0,
         xanchor: "left",
         y: 0.97,
@@ -212,7 +212,7 @@
         yanchor: "bottom",
         x: 0,
         xanchor: "left",
-        font: { size: 10.5, color: CHART_THEME.muted },
+        font: { size: 11, color: CHART_THEME.text, weight: 500 },
         bgcolor: "rgba(255,255,255,0)",
         itemclick: "toggle",
       },
@@ -441,7 +441,7 @@
       yanchor: "bottom",
       x: 0,
       xanchor: "left",
-      font: { size: 10.5, color: CHART_THEME.text },
+      font: { size: 11, weight: 500, color: CHART_THEME.text },
       bgcolor: "rgba(255,255,255,0)",
       tracegroupgap: 6,
     };
@@ -499,7 +499,7 @@
       yanchor: "bottom",
       x: 0,
       xanchor: "left",
-      font: { size: 10.5, color: CHART_THEME.text },
+      font: { size: 11, weight: 500, color: CHART_THEME.text },
       bgcolor: "rgba(255,255,255,0)",
     };
     plotChart(divId, traces, layout);
@@ -548,7 +548,7 @@
         marker: { color: CHART_THEME.negative, size: 8.5, line: { color: "#FFFFFF", width: 1.2 } },
         text: [`  P(NI < 0) = ${fmtPct(s.prob_loss)}`],
         textposition: "middle right",
-        textfont: { size: 10.5, color: CHART_THEME.negative },
+        textfont: { size: 11, weight: 600, color: CHART_THEME.negative },
         hovertemplate: configureHoverTemplate([
           "Break-Even Threshold: ₱0.00",
           "Probability of Loss: %{y:.2f}%",
@@ -596,7 +596,7 @@
         marker: { color: qColors, line: { width: 0 } },
         text: q.values.map((v) => fmtPHP(v, 0)),
         textposition: "outside",
-        textfont: { size: 10, color: CHART_THEME.text },
+        textfont: { size: 10.5, weight: 600, color: CHART_THEME.text },
         cliponaxis: false,
         hovertemplate: configureHoverTemplate([
           "Risk Quantile: %{x}",
@@ -752,10 +752,10 @@
           [1.0, "#174526"],
         ],
         colorbar: {
-          title: { text: "Cycles", font: { size: 10.5, color: CHART_THEME.muted } },
+          title: { text: "Cycles", font: { size: 11, weight: 600, color: CHART_THEME.text } },
           thickness: 12,
           len: 0.78,
-          tickfont: { size: 10, color: CHART_THEME.muted },
+          tickfont: { size: 10.5, weight: 500, color: CHART_THEME.text },
         },
         hoverongaps: false,
         name: "Cycle Density",
@@ -956,7 +956,7 @@
         marker: { color: losses.map((v) => (v > 10 ? CHART_THEME.negative : v > 2 ? CHART_THEME.gold : CHART_THEME.positive)) },
         text: losses.map((v) => `${v.toFixed(1)}%`),
         textposition: "outside",
-        textfont: { size: 10.5, color: CHART_THEME.text },
+        textfont: { size: 11, weight: 600, color: CHART_THEME.text },
         cliponaxis: false,
         hovertemplate: configureHoverTemplate([
           "Scenario: %{x}",
@@ -1013,7 +1013,7 @@
         marker: { color: CHART_THEME.negative, opacity: 0.9 },
         text: negX.map((v) => (v < -1 ? fmtPHP(v, 0) : "")),
         textposition: "outside",
-        textfont: { size: 10, color: CHART_THEME.negative },
+        textfont: { size: 10.5, weight: 600, color: CHART_THEME.negative },
         cliponaxis: false,
         hovertemplate: configureHoverTemplate([
           "Input Variable: %{y}",
@@ -1031,7 +1031,7 @@
         marker: { color: CHART_THEME.positive, opacity: 0.9 },
         text: posX.map((v) => (v > 1 ? `+${fmtPHP(v, 0)}` : "")),
         textposition: "outside",
-        textfont: { size: 10, color: CHART_THEME.primary },
+        textfont: { size: 10.5, weight: 600, color: CHART_THEME.primary },
         cliponaxis: false,
         hovertemplate: configureHoverTemplate([
           "Input Variable: %{y}",
@@ -1074,7 +1074,7 @@
         ],
         text: hm.z_mean.map((row) => row.map((v) => fmtPHP(v, 0))),
         texttemplate: "%{text}",
-        textfont: { size: 10.5, color: CHART_THEME.text },
+        textfont: { size: 11, weight: 600, color: CHART_THEME.text },
         showscale: false,
         hovertemplate: configureHoverTemplate([
           "Farmgate Price: %{x}",

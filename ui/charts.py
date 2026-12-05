@@ -55,7 +55,7 @@ def apply_chart_theme(
     fig.update_layout(
         title=dict(
             text=full_title,
-            font=dict(size=14, color=DARK_GREEN, family=FONT_FAMILY),
+            font=dict(size=14, color=DARK_GREEN, family=FONT_FAMILY, weight=600),
             x=0,
             xanchor="left",
             y=0.97,
@@ -72,7 +72,7 @@ def apply_chart_theme(
             yanchor="bottom",
             x=0,
             xanchor="left",
-            font=dict(size=10.5, color=MUTED_GRAY),
+            font=dict(size=11, color=TEXT_CHARCOAL, weight=500),
             bgcolor="rgba(255,255,255,0)",
         ),
         hoverlabel=dict(
@@ -84,23 +84,23 @@ def apply_chart_theme(
         transition=dict(duration=0),
     )
     fig.update_xaxes(
-        title=dict(text=x_title, standoff=10, font=dict(size=11.5, color=TEXT_CHARCOAL)),
+        title=dict(text=x_title, standoff=10, font=dict(size=12, color=TEXT_CHARCOAL, weight=600)),
         showgrid=False,
         gridcolor=GRID_COLOR,
         showline=True,
         linecolor=BORDER_COLOR,
         zeroline=False,
-        tickfont=dict(size=11, color=MUTED_GRAY),
+        tickfont=dict(size=11.5, color=TEXT_CHARCOAL, weight=500),
         automargin=True,
     )
     fig.update_yaxes(
-        title=dict(text=y_title, standoff=10, font=dict(size=11.5, color=TEXT_CHARCOAL)),
+        title=dict(text=y_title, standoff=10, font=dict(size=12, color=TEXT_CHARCOAL, weight=600)),
         showgrid=True,
         gridcolor=GRID_COLOR,
         showline=True,
         linecolor=BORDER_COLOR,
         zeroline=False,
-        tickfont=dict(size=11, color=MUTED_GRAY),
+        tickfont=dict(size=11.5, color=TEXT_CHARCOAL, weight=500),
         automargin=True,
     )
     return fig
