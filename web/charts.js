@@ -23,7 +23,7 @@
     grid: "#ECE9E2",
     border: "#CFCBC0",
     bg: "#FFFFFF",
-    fontFamily: '"Segoe UI", system-ui, -apple-system, sans-serif',
+    fontFamily: '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif',
   };
 
   const PLOT_CONFIG = {

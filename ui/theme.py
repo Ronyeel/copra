@@ -30,6 +30,12 @@ def inject_custom_css() -> None:
     st.markdown(
         f"""
         <style>
+            @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+            html, body, .stApp, [class*="css"] {{
+                font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif !important;
+            }}
+
             [data-testid="stSidebar"],
             [data-testid="collapsedControl"],
             header[data-testid="stHeader"],

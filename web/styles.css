@@ -19,10 +19,11 @@ html, body {
   padding: 0;
   background: var(--cream);
   color: var(--charcoal);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
   line-height: 1.45;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Top Forest-Green Header & Navigation */
@@ -113,7 +114,7 @@ html, body {
 
 .page-head p {
   margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: inherit;
   color: var(--muted);
   font-size: 0.9rem;
 }

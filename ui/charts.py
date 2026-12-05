@@ -33,7 +33,7 @@ MUTED_GRAY = "#5A605B"
 GRID_COLOR = "#ECE9E2"
 BORDER_COLOR = "#CFCBC0"
 BG_WHITE = "#FFFFFF"
-FONT_FAMILY = '"Segoe UI", system-ui, -apple-system, sans-serif'
+FONT_FAMILY = '"Inter", system-ui, -apple-system, "Segoe UI", sans-serif'
 
 
 def apply_chart_theme(
