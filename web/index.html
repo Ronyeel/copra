@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,12 +13,13 @@
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
 </head>
+
 <body>
   <header class="site-header">
     <div class="header-inner">
       <div>
         <div class="brand-title">COPRA INCOME RISK SIMULATOR</div>
-        <div class="brand-sub">Camarines Norte Monte Carlo Risk Assessment</div>
+        <div class="brand-sub">BY RR-EL</div>
       </div>
       <nav class="top-nav" id="top-nav">
         <button class="nav-btn active" data-page="simulation">Simulation</button>
@@ -32,7 +34,8 @@
     <section id="page-simulation" class="page active">
       <div class="page-head">
         <h1>Copra Income Risk Simulator</h1>
-        <p>Estimate expected net income per harvest cycle, break-even selling price, and the chance of financial loss.</p>
+        <p>Estimate expected net income per harvest cycle, break-even selling price, and the chance of financial loss.
+        </p>
       </div>
 
       <div class="panel">
@@ -70,7 +73,9 @@
       </div>
 
       <div id="sim-empty" class="notice">
-        <strong>Ready to start:</strong> Click <strong>Run Simulation</strong> to evaluate 10,000 possible harvest cycles using the Camarines Norte study baseline, or open <strong>Inputs &amp; Map</strong> to select a municipality or enter your own farm figures.
+        <strong>Ready to start:</strong> Click <strong>Run Simulation</strong> to evaluate 10,000 possible harvest
+        cycles using the Camarines Norte study baseline, or open <strong>Inputs &amp; Map</strong> to select a
+        municipality or enter your own farm figures.
       </div>
 
       <div id="sim-output" class="hidden">
@@ -78,11 +83,13 @@
         <div class="grid-4" id="sim-metrics"></div>
         <div class="grid-2">
           <div class="chart-box">
-            <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sim-dist')" title="Expand chart">Expand</button></div>
+            <div class="chart-toolbar"><button class="chart-expand-btn"
+                onclick="CopraCharts.openChartModal('chart-sim-dist')" title="Expand chart">Expand</button></div>
             <div id="chart-sim-dist"></div>
           </div>
           <div class="chart-box">
-            <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sim-trace')" title="Expand chart">Expand</button></div>
+            <div class="chart-toolbar"><button class="chart-expand-btn"
+                onclick="CopraCharts.openChartModal('chart-sim-trace')" title="Expand chart">Expand</button></div>
             <div id="chart-sim-trace"></div>
           </div>
         </div>
@@ -133,7 +140,8 @@
         <div class="grid-2">
           <div class="panel">
             <h2>Copra Yield (kg / cycle)</h2>
-            <p class="field-help">Dried marketable copra per harvest cycle (e.g., 2,800 kg/year ÷ 4 cycles = 700 kg/cycle).</p>
+            <p class="field-help">Dried marketable copra per harvest cycle (e.g., 2,800 kg/year ÷ 4 cycles = 700
+              kg/cycle).</p>
             <div class="field">
               <label for="yield-type">Input Method</label>
               <select id="yield-type" onchange="renderParamFields('yield')">
@@ -149,7 +157,8 @@
 
           <div class="panel">
             <h2>Farmgate Price (₱ / kg)</h2>
-            <p class="field-help">Selling price per kilogram at the farmgate. Use local historical records or a price range.</p>
+            <p class="field-help">Selling price per kilogram at the farmgate. Use local historical records or a price
+              range.</p>
             <div class="field">
               <label for="price-type">Input Method</label>
               <select id="price-type" onchange="renderParamFields('price')">
@@ -166,7 +175,8 @@
             <details class="advanced-inline" style="margin-top:0.55rem;">
               <summary>Distribution Fit Diagnostics (Researcher Tool)</summary>
               <div style="margin-top:0.5rem; display:flex; align-items:center; gap:0.6rem; flex-wrap:wrap;">
-                <button class="btn btn-secondary btn-sm" id="btn-fit-price" onclick="runPriceDistributionFit()">Check Price Fit (AIC &amp; Bootstrap KS)</button>
+                <button class="btn btn-secondary btn-sm" id="btn-fit-price" onclick="runPriceDistributionFit()">Check
+                  Price Fit (AIC &amp; Bootstrap KS)</button>
                 <span id="fit-price-status" class="muted"></span>
               </div>
               <div id="fit-price-box" class="hidden" style="margin-top:0.65rem;"></div>
@@ -197,18 +207,32 @@
           <div id="cost-total" class="row-inline" style="max-width:520px;"></div>
 
           <div id="cost-itemized" class="grid-3 hidden">
-            <div class="field"><label>Labor (min / likely / max)</label><div class="row-inline"><input id="c-l-min" type="number" value="5500" /><input id="c-l-mode" type="number" value="6500" /><input id="c-l-max" type="number" value="7800" /></div></div>
-            <div class="field"><label>Harvesting (min / likely / max)</label><div class="row-inline"><input id="c-h-min" type="number" value="4000" /><input id="c-h-mode" type="number" value="5000" /><input id="c-h-max" type="number" value="6200" /></div></div>
-            <div class="field"><label>Drying (min / likely / max)</label><div class="row-inline"><input id="c-d-min" type="number" value="3200" /><input id="c-d-mode" type="number" value="4000" /><input id="c-d-max" type="number" value="5000" /></div></div>
-            <div class="field"><label>Transportation (min / likely / max)</label><div class="row-inline"><input id="c-t-min" type="number" value="2200" /><input id="c-t-mode" type="number" value="3000" /><input id="c-t-max" type="number" value="3800" /></div></div>
-            <div class="field"><label>Other Costs (fixed ₱)</label><input id="c-o-val" type="number" value="1500" /></div>
+            <div class="field"><label>Labor (min / likely / max)</label>
+              <div class="row-inline"><input id="c-l-min" type="number" value="5500" /><input id="c-l-mode"
+                  type="number" value="6500" /><input id="c-l-max" type="number" value="7800" /></div>
+            </div>
+            <div class="field"><label>Harvesting (min / likely / max)</label>
+              <div class="row-inline"><input id="c-h-min" type="number" value="4000" /><input id="c-h-mode"
+                  type="number" value="5000" /><input id="c-h-max" type="number" value="6200" /></div>
+            </div>
+            <div class="field"><label>Drying (min / likely / max)</label>
+              <div class="row-inline"><input id="c-d-min" type="number" value="3200" /><input id="c-d-mode"
+                  type="number" value="4000" /><input id="c-d-max" type="number" value="5000" /></div>
+            </div>
+            <div class="field"><label>Transportation (min / likely / max)</label>
+              <div class="row-inline"><input id="c-t-min" type="number" value="2200" /><input id="c-t-mode"
+                  type="number" value="3000" /><input id="c-t-max" type="number" value="3800" /></div>
+            </div>
+            <div class="field"><label>Other Costs (fixed ₱)</label><input id="c-o-val" type="number" value="1500" />
+            </div>
           </div>
         </div>
 
         <div class="panel">
           <h2>Reference Farm Info</h2>
           <div class="grid-3">
-            <div class="field"><label for="farm-id">Farm Name</label><input id="farm-id" type="text" value="Reference Farm CN-01" /></div>
+            <div class="field"><label for="farm-id">Farm Name</label><input id="farm-id" type="text"
+                value="Reference Farm CN-01" /></div>
             <div class="field">
               <label for="farm-location">Municipality / Province</label>
               <select id="farm-location" onchange="onFarmLocationChange()">
@@ -228,7 +252,8 @@
             </div>
           </div>
           <div class="btn-row">
-            <button class="btn btn-primary" onclick="goPage('simulation'); runSimulation();">Apply Inputs &amp; Run Simulation</button>
+            <button class="btn btn-primary" onclick="goPage('simulation'); runSimulation();">Apply Inputs &amp; Run
+              Simulation</button>
             <button class="btn btn-secondary" onclick="goPage('simulation')">Back to Simulation</button>
           </div>
         </div>
@@ -266,16 +291,22 @@
 
           <div class="panel" id="muni-panel">
             <div class="muni-head-row">
-              <h2 id="muni-title" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">Select a Municipality</h2>
+              <h2 id="muni-title" style="border-bottom:none;padding-bottom:0;margin-bottom:0;">Select a Municipality
+              </h2>
               <div id="muni-badges" class="muni-badges"></div>
             </div>
             <div style="border-bottom:1px solid var(--border);margin:0.45rem 0 0.7rem;"></div>
             <div id="muni-body" class="muted">Click any municipality on the 3D map to inspect its price records.</div>
-            <div id="muni-trend-wrap" class="chart-box hidden" style="margin-top:0.6rem;"><div id="chart-muni-trend"></div></div>
-            <div id="muni-transfer-box" class="hidden" style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px solid var(--border);">
+            <div id="muni-trend-wrap" class="chart-box hidden" style="margin-top:0.6rem;">
+              <div id="chart-muni-trend"></div>
+            </div>
+            <div id="muni-transfer-box" class="hidden"
+              style="margin-top:0.75rem; padding-top:0.65rem; border-top:1px solid var(--border);">
               <div class="btn-row">
-                <button class="btn btn-primary" id="btn-use-muni" onclick="useMunicipalityForSim()">Use Municipality Data</button>
-                <button class="btn btn-secondary hidden" id="btn-muni-go-sim" onclick="goPage('simulation'); runSimulation();">Run Simulation Now</button>
+                <button class="btn btn-primary" id="btn-use-muni" onclick="useMunicipalityForSim()">Use Municipality
+                  Data</button>
+                <button class="btn btn-secondary hidden" id="btn-muni-go-sim"
+                  onclick="goPage('simulation'); runSimulation();">Run Simulation Now</button>
               </div>
               <div id="muni-transfer-msg" class="muted" style="margin-top:0.45rem;"></div>
             </div>
@@ -286,7 +317,8 @@
       <div id="inputs-import" class="hidden">
         <div class="panel">
           <h2>1. Choose Excel or CSV File</h2>
-          <p class="field-help">Upload local copra price, yield, cost, or observed net-income records (supports .xlsx, .xls, .csv, and Municipality × Year tables).</p>
+          <p class="field-help">Upload local copra price, yield, cost, or observed net-income records (supports .xlsx,
+            .xls, .csv, and Municipality × Year tables).</p>
           <div class="row-inline" style="margin-bottom:0.4rem;">
             <div class="field">
               <label for="imp-file">File</label>
@@ -307,30 +339,42 @@
             <div id="imp-matched-chips" class="config-chips" style="margin-bottom:0.65rem;"></div>
             <div id="imp-val-msgs"></div>
 
-            <div id="imp-col-fix" class="hidden" style="margin:0.7rem 0; padding:0.75rem; background:#FAF6EC; border:1px solid var(--border); border-radius:3px;">
+            <div id="imp-col-fix" class="hidden"
+              style="margin:0.7rem 0; padding:0.75rem; background:#FAF6EC; border:1px solid var(--border); border-radius:3px;">
               <div class="sub-heading" style="margin-bottom:0.5rem;">Match Columns to Continue</div>
               <div class="grid-3">
-                <div class="field"><label for="imp-col-muni">Municipality</label><select id="imp-col-muni" onchange="previewImportedFile(true)"></select></div>
-                <div class="field"><label for="imp-col-year">Year / Period</label><select id="imp-col-year" onchange="previewImportedFile(true)"></select></div>
-                <div class="field"><label for="imp-col-price">Farmgate Price (₱/kg)</label><select id="imp-col-price" onchange="previewImportedFile(true)"></select></div>
-                <div class="field"><label for="imp-col-yield">Copra Yield (kg/cycle)</label><select id="imp-col-yield" onchange="previewImportedFile(true)"></select></div>
-                <div class="field"><label for="imp-col-cost">Production Cost (₱/cycle)</label><select id="imp-col-cost" onchange="previewImportedFile(true)"></select></div>
-                <div class="field"><label for="imp-col-income">Observed Net Income</label><select id="imp-col-income" onchange="previewImportedFile(true)"></select></div>
+                <div class="field"><label for="imp-col-muni">Municipality</label><select id="imp-col-muni"
+                    onchange="previewImportedFile(true)"></select></div>
+                <div class="field"><label for="imp-col-year">Year / Period</label><select id="imp-col-year"
+                    onchange="previewImportedFile(true)"></select></div>
+                <div class="field"><label for="imp-col-price">Farmgate Price (₱/kg)</label><select id="imp-col-price"
+                    onchange="previewImportedFile(true)"></select></div>
+                <div class="field"><label for="imp-col-yield">Copra Yield (kg/cycle)</label><select id="imp-col-yield"
+                    onchange="previewImportedFile(true)"></select></div>
+                <div class="field"><label for="imp-col-cost">Production Cost (₱/cycle)</label><select id="imp-col-cost"
+                    onchange="previewImportedFile(true)"></select></div>
+                <div class="field"><label for="imp-col-income">Observed Net Income</label><select id="imp-col-income"
+                    onchange="previewImportedFile(true)"></select></div>
               </div>
             </div>
 
             <div class="btn-row">
               <button class="btn btn-primary" id="btn-imp-commit" onclick="commitImportedFile()">Import Dataset</button>
-              <button class="btn btn-secondary hidden" id="btn-imp-go-map" onclick="document.querySelector('#inputs-subtabs [data-sub=\'map\']').click()">View on 3D Map</button>
-              <button class="btn btn-secondary hidden" id="btn-imp-go-sim" onclick="goPage('simulation'); runSimulation();">Run Simulation</button>
+              <button class="btn btn-secondary hidden" id="btn-imp-go-map"
+                onclick="document.querySelector('#inputs-subtabs [data-sub=\'map\']').click()">View on 3D Map</button>
+              <button class="btn btn-secondary hidden" id="btn-imp-go-sim"
+                onclick="goPage('simulation'); runSimulation();">Run Simulation</button>
             </div>
             <div id="imp-commit-msg" class="muted" style="margin-top:0.5rem;"></div>
 
-            <div id="imp-valid-section" class="hidden" style="margin-top:1rem; padding-top:0.85rem; border-top:1px solid var(--border);">
+            <div id="imp-valid-section" class="hidden"
+              style="margin-top:1rem; padding-top:0.85rem; border-top:1px solid var(--border);">
               <div class="panel-head-row" style="border-bottom:none; padding-bottom:0; margin-bottom:0.55rem;">
                 <div class="seg-toggle" id="imp-preview-toggle">
-                  <button class="seg-btn active" data-pview="records" onclick="setImportPreviewMode('records')">Valid Records</button>
-                  <button class="seg-btn" data-pview="summary" onclick="setImportPreviewMode('summary')">Summary by Municipality</button>
+                  <button class="seg-btn active" data-pview="records" onclick="setImportPreviewMode('records')">Valid
+                    Records</button>
+                  <button class="seg-btn" data-pview="summary" onclick="setImportPreviewMode('summary')">Summary by
+                    Municipality</button>
                 </div>
                 <span id="imp-preview-count" class="muted"></span>
               </div>
@@ -349,7 +393,8 @@
       </div>
       <div id="analysis-empty" class="notice">
         Run a simulation first to unlock detailed charts and analysis.
-        <div style="margin-top:0.6rem;"><button class="btn btn-primary" onclick="goPage('simulation')">Go to Simulation</button></div>
+        <div style="margin-top:0.6rem;"><button class="btn btn-primary" onclick="goPage('simulation')">Go to
+            Simulation</button></div>
       </div>
       <div id="analysis-content" class="hidden">
         <div class="subtabs" id="analysis-subtabs">
@@ -362,25 +407,30 @@
         <div id="atab-risk" class="atab">
           <div class="grid-2">
             <div class="chart-box">
-              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-cdf')" title="Expand chart">Expand</button></div>
+              <div class="chart-toolbar"><button class="chart-expand-btn"
+                  onclick="CopraCharts.openChartModal('chart-an-cdf')" title="Expand chart">Expand</button></div>
               <div id="chart-an-cdf"></div>
             </div>
             <div class="chart-box">
-              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-quantiles')" title="Expand chart">Expand</button></div>
+              <div class="chart-toolbar"><button class="chart-expand-btn"
+                  onclick="CopraCharts.openChartModal('chart-an-quantiles')" title="Expand chart">Expand</button></div>
               <div id="chart-an-quantiles"></div>
             </div>
           </div>
           <div class="grid-3">
             <div class="chart-box">
-              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-yield')" title="Expand chart">Expand</button></div>
+              <div class="chart-toolbar"><button class="chart-expand-btn"
+                  onclick="CopraCharts.openChartModal('chart-an-yield')" title="Expand chart">Expand</button></div>
               <div id="chart-an-yield"></div>
             </div>
             <div class="chart-box">
-              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-price')" title="Expand chart">Expand</button></div>
+              <div class="chart-toolbar"><button class="chart-expand-btn"
+                  onclick="CopraCharts.openChartModal('chart-an-price')" title="Expand chart">Expand</button></div>
               <div id="chart-an-price"></div>
             </div>
             <div class="chart-box">
-              <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-an-cost')" title="Expand chart">Expand</button></div>
+              <div class="chart-toolbar"><button class="chart-expand-btn"
+                  onclick="CopraCharts.openChartModal('chart-an-cost')" title="Expand chart">Expand</button></div>
               <div id="chart-an-cost"></div>
             </div>
           </div>
@@ -388,31 +438,40 @@
 
         <div id="atab-scenarios" class="atab hidden">
           <div class="btn-row" style="margin-bottom:0.85rem;">
-            <button class="btn btn-primary" id="btn-run-scen" onclick="runScenarios()">Refresh What-If Scenarios</button>
-            <button class="btn btn-secondary" id="btn-run-bench" onclick="runStudyBenchmarks()">Compare 700 vs 2,800 kg &amp; Price Pools</button>
+            <button class="btn btn-primary" id="btn-run-scen" onclick="runScenarios()">Refresh What-If
+              Scenarios</button>
+            <button class="btn btn-secondary" id="btn-run-bench" onclick="runStudyBenchmarks()">Compare 700 vs 2,800 kg
+              &amp; Price Pools</button>
           </div>
           <div id="scen-results" class="hidden">
             <div class="grid-2">
               <div class="chart-box">
-                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-scen-mean')" title="Expand chart">Expand</button></div>
+                <div class="chart-toolbar"><button class="chart-expand-btn"
+                    onclick="CopraCharts.openChartModal('chart-scen-mean')" title="Expand chart">Expand</button></div>
                 <div id="chart-scen-mean"></div>
               </div>
               <div class="chart-box">
-                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-scen-loss')" title="Expand chart">Expand</button></div>
+                <div class="chart-toolbar"><button class="chart-expand-btn"
+                    onclick="CopraCharts.openChartModal('chart-scen-loss')" title="Expand chart">Expand</button></div>
                 <div id="chart-scen-loss"></div>
               </div>
             </div>
-            <div class="panel"><h2>What-If Scenario Comparison</h2><div class="table-wrap" id="tbl-scen"></div></div>
+            <div class="panel">
+              <h2>What-If Scenario Comparison</h2>
+              <div class="table-wrap" id="tbl-scen"></div>
+            </div>
           </div>
           <div id="bench-results" class="hidden">
             <div class="panel">
               <h2>Yield &amp; Cost Benchmarks (Municipal Price Pool)</h2>
-              <p class="field-help">Compares 700 kg/cycle (2,800 kg across four annual harvest cycles) vs. 2,800 kg/cycle across ₱16,000, ₱20,000, and ₱24,000 cycle costs.</p>
+              <p class="field-help">Compares 700 kg/cycle (2,800 kg across four annual harvest cycles) vs. 2,800
+                kg/cycle across ₱16,000, ₱20,000, and ₱24,000 cycle costs.</p>
               <div class="table-wrap" id="tbl-bench-yc"></div>
             </div>
             <div class="panel">
               <h2>Price Pool &amp; Time Window Comparison (700 kg/cycle)</h2>
-              <p class="field-help">Tests how removing outliers or focusing on 2021–2025 affects average net income and loss risk.</p>
+              <p class="field-help">Tests how removing outliers or focusing on 2021–2025 affects average net income and
+                loss risk.</p>
               <div class="table-wrap" id="tbl-bench-pool"></div>
             </div>
           </div>
@@ -420,48 +479,63 @@
 
         <div id="atab-sensitivity" class="atab hidden">
           <div class="row-inline" style="max-width:440px; margin-bottom:0.8rem;">
-            <div class="field"><label for="sens-swing">Input Change Tested (± %)</label><input id="sens-swing" type="number" min="5" max="40" step="5" value="20" /></div>
-            <div class="field" style="flex:0 0 auto;"><button class="btn btn-primary" id="btn-run-sens" onclick="runSensitivity()">Update Risk Drivers</button></div>
+            <div class="field"><label for="sens-swing">Input Change Tested (± %)</label><input id="sens-swing"
+                type="number" min="5" max="40" step="5" value="20" /></div>
+            <div class="field" style="flex:0 0 auto;"><button class="btn btn-primary" id="btn-run-sens"
+                onclick="runSensitivity()">Update Risk Drivers</button></div>
           </div>
           <div id="sens-results" class="hidden">
             <div id="sens-takeaway" class="notice"></div>
             <div class="grid-2">
               <div class="chart-box">
-                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sens-tornado')" title="Expand chart">Expand</button></div>
+                <div class="chart-toolbar"><button class="chart-expand-btn"
+                    onclick="CopraCharts.openChartModal('chart-sens-tornado')" title="Expand chart">Expand</button>
+                </div>
                 <div id="chart-sens-tornado"></div>
               </div>
               <div class="chart-box">
-                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-sens-heatmap')" title="Expand chart">Expand</button></div>
+                <div class="chart-toolbar"><button class="chart-expand-btn"
+                    onclick="CopraCharts.openChartModal('chart-sens-heatmap')" title="Expand chart">Expand</button>
+                </div>
                 <div id="chart-sens-heatmap"></div>
               </div>
             </div>
             <div class="panel">
               <h2>Correlation with Net Income</h2>
               <div class="table-wrap" id="tbl-corr"></div>
-              <p class="muted" style="margin:0.45rem 0 0;">Note: Correlation measures association within simulated runs and does not by itself prove real-world causation.</p>
+              <p class="muted" style="margin:0.45rem 0 0;">Note: Correlation measures association within simulated runs
+                and does not by itself prove real-world causation.</p>
             </div>
           </div>
         </div>
 
         <div id="atab-convergence" class="atab hidden">
           <div class="row-inline" style="max-width:560px; margin-bottom:0.8rem;">
-            <div class="field"><label for="conv-tol">Stability Tolerance (% change)</label><input id="conv-tol" type="number" min="0.05" max="5" step="0.05" value="0.50" /></div>
-            <div class="field"><label class="check-inline"><input type="checkbox" id="conv-100k" /> Include 100,000 runs</label></div>
-            <div class="field" style="flex:0 0 auto;"><button class="btn btn-primary" id="btn-run-conv" onclick="runConvergence()">Run Reliability Checks</button></div>
+            <div class="field"><label for="conv-tol">Stability Tolerance (% change)</label><input id="conv-tol"
+                type="number" min="0.05" max="5" step="0.05" value="0.50" /></div>
+            <div class="field"><label class="check-inline"><input type="checkbox" id="conv-100k" /> Include 100,000
+                runs</label></div>
+            <div class="field" style="flex:0 0 auto;"><button class="btn btn-primary" id="btn-run-conv"
+                onclick="runConvergence()">Run Reliability Checks</button></div>
           </div>
           <div id="conv-results" class="hidden">
             <div id="conv-banner" class="notice ok"></div>
             <div class="grid-2">
               <div class="chart-box">
-                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-conv-mean')" title="Expand chart">Expand</button></div>
+                <div class="chart-toolbar"><button class="chart-expand-btn"
+                    onclick="CopraCharts.openChartModal('chart-conv-mean')" title="Expand chart">Expand</button></div>
                 <div id="chart-conv-mean"></div>
               </div>
               <div class="chart-box">
-                <div class="chart-toolbar"><button class="chart-expand-btn" onclick="CopraCharts.openChartModal('chart-conv-mcse')" title="Expand chart">Expand</button></div>
+                <div class="chart-toolbar"><button class="chart-expand-btn"
+                    onclick="CopraCharts.openChartModal('chart-conv-mcse')" title="Expand chart">Expand</button></div>
                 <div id="chart-conv-mcse"></div>
               </div>
             </div>
-            <div class="panel"><h2>Stability Checkpoints</h2><div class="table-wrap" id="tbl-conv"></div></div>
+            <div class="panel">
+              <h2>Stability Checkpoints</h2>
+              <div class="table-wrap" id="tbl-conv"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -474,29 +548,30 @@
       </div>
       <div id="export-empty" class="notice">
         Run a simulation first to enable downloads.
-        <div style="margin-top:0.6rem;"><button class="btn btn-primary" onclick="goPage('simulation')">Go to Simulation</button></div>
+        <div style="margin-top:0.6rem;"><button class="btn btn-primary" onclick="goPage('simulation')">Go to
+            Simulation</button></div>
       </div>
       <div id="export-ready" class="hidden">
         <div id="export-meta" class="notice ok"></div>
         <div class="grid-2">
           <div class="panel">
             <h2>Excel Workbook (.xlsx)</h2>
-            <p class="muted">8 formatted sheets: Summary, Inputs, Raw Runs, Descriptive Stats, Risk Metrics, Scenarios, Sensitivity, Convergence.</p>
+            <p class="muted">Summary metrics, input settings, raw simulation runs, and executed analyses.</p>
             <a class="btn btn-primary" href="/api/export/excel">Download Excel Workbook</a>
           </div>
           <div class="panel">
             <h2>Raw Simulation Runs (.csv)</h2>
-            <p class="muted">Every simulated cycle (Yield, Farmgate Price, Costs, Gross Revenue, Net Income).</p>
+            <p class="muted">Simulated cycle outputs (yield, price, costs, gross revenue, net income).</p>
             <a class="btn btn-secondary" href="/api/export/csv">Download Raw CSV</a>
           </div>
           <div class="panel">
             <h2>Statistical Summary (.csv)</h2>
-            <p class="muted">Key descriptive and financial risk figures in a compact table.</p>
+            <p class="muted">Descriptive and financial risk summary table.</p>
             <a class="btn btn-secondary" href="/api/export/summary-csv">Download Summary CSV</a>
           </div>
           <div class="panel">
             <h2>PDF Report (.pdf)</h2>
-            <p class="muted">Printable report with embedded charts, assumptions, and verification results.</p>
+            <p class="muted">Formatted summary report with distribution charts, inputs, and risk metrics.</p>
             <a class="btn btn-secondary" href="/api/export/pdf">Download PDF Report</a>
           </div>
         </div>
@@ -517,4 +592,5 @@
   <script src="/static/charts.js"></script>
   <script src="/static/app.js"></script>
 </body>
+
 </html>

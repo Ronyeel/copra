@@ -1,15 +1,4 @@
-"""Structured 8-worksheet Excel workbook exporter for Copra Income Risk Simulator.
-
-Generates a formatted .xlsx workbook containing:
-    1. Simulation Summary
-    2. Input Parameters
-    3. Raw Simulation Results (applicable cost columns only, frozen headers, AutoFilter, PHP format)
-    4. Descriptive Statistics
-    5. Financial Risk Metrics
-    6. Scenario Analysis
-    7. Sensitivity Analysis
-    8. Convergence Analysis
-"""
+"""Structured Excel workbook exporter for Copra Income Risk Simulator."""
 
 from __future__ import annotations
 
@@ -22,7 +11,6 @@ from openpyxl.utils import get_column_letter
 
 from core.convergence import ConvergenceAssessment
 from core.simulation import SimulationResult
-from core.validation import MathematicalVerificationResult
 
 HEADER_FILL = PatternFill(start_color="1B4332", end_color="1B4332", fill_type="solid")
 HEADER_FONT = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
@@ -115,32 +103,6 @@ def _write_styled_table(
 
     return last_row + 2
 
-def _write_metric_unit_table(ws, df: pd.DataFrame, start_row: int = 4) -> None:
-    """Write a (Metric, Value, Unit) table with PHP and percentage formatting."""
-    headers = ["Metric", "Value", "Unit"]
-    for c_idx, h in enumerate(headers, start=1):
-        c = ws.cell(row=start_row, column=c_idx, value=h)
-        c.fill = HEADER_FILL
-        c.font = HEADER_FONT
-        c.alignment = Alignment(horizontal="center", vertical="center")
-    ws.freeze_panes = f"A{start_row + 1}"
-
-    for r_idx, row in enumerate(df.itertuples(index=False), start=start_row + 1):
-        ws.cell(row=r_idx, column=1, value=row.Metric).font = BODY_FONT
-        val_cell = ws.cell(row=r_idx, column=2, value=row.Value)
-        val_cell.font = BODY_FONT
-        if row.Unit == "PHP/cycle" and isinstance(row.Value, (int, float)):
-            val_cell.number_format = PHP_FORMAT
-        elif row.Unit == "Probability" and isinstance(row.Value, (int, float)):
-            val_cell.number_format = PCT_FORMAT
-        elif isinstance(row.Value, float):
-            val_cell.number_format = "0.0000"
-        ws.cell(row=r_idx, column=3, value=row.Unit).font = SUBTITLE_FONT
-
-    ws.column_dimensions["A"].width = 44
-    ws.column_dimensions["B"].width = 22
-    ws.column_dimensions["C"].width = 18
-
 def export_simulation_excel(
     sim_result: SimulationResult,
     datasets: Optional[Dict[str, Any]] = None,
@@ -149,49 +111,49 @@ def export_simulation_excel(
     tornado_df: Optional[pd.DataFrame] = None,
     corr_df: Optional[pd.DataFrame] = None,
     convergence: Optional[ConvergenceAssessment] = None,
-    math_verif: Optional[MathematicalVerificationResult] = None,
+    math_verif: Optional[Any] = None,
     input_val_df: Optional[pd.DataFrame] = None,
     comp_verif_df: Optional[pd.DataFrame] = None,
     empirical_val: Optional[Dict[str, Any]] = None,
     max_raw_rows: int = 50_000,
 ) -> bytes:
-    """Build the 8-worksheet research Excel workbook corresponding to `sim_result`."""
+    """Build a concise Excel workbook for `sim_result` and any executed analyses."""
     wb = Workbook()
     cfg = sim_result.config
     st = sim_result.stats
 
     ws_sum = wb.active
     ws_sum.title = "Simulation Summary"
-    ws_sum["A1"] = "COPRA INCOME RISK SIMULATOR — MONTE CARLO SIMULATION SUMMARY"
+    ws_sum["A1"] = "Copra Income Risk Simulator — Summary"
     ws_sum["A1"].font = TITLE_FONT
-    ws_sum["A2"] = (
-        "A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer "
-        "Income Risk and Variability under Price and Yield Uncertainty in Camarines Norte"
-    )
+    ws_sum["A2"] = f"{cfg.farm.farm_id} | {cfg.farm.location} | {cfg.farm.production_cycle} | {sim_result.timestamp}"
     ws_sum["A2"].font = SUBTITLE_FONT
 
+    ci_pct = int(round(st.confidence_level * 100))
     summary_rows = [
-        ("Simulation Identifier", sim_result.simulation_id or f"SIM-S{cfg.seed}-N{cfg.n_iterations}", ""),
-        ("Simulation Date", sim_result.timestamp, "YYYY-MM-DD HH:MM:SS"),
         ("Number of Iterations (N)", cfg.n_iterations, "Cycles"),
-        ("Random Seed", cfg.seed, "numpy.random.default_rng"),
-        ("Reference Farm", cfg.farm.farm_id, ""),
-        ("Production Cycle", cfg.farm.production_cycle, ""),
+        ("Random Seed", cfg.seed, ""),
         ("Cost Mode", cfg.cost_mode, ""),
         ("Mean Gross Revenue", st.mean_gross_revenue, "PHP/cycle"),
         ("Mean Production Cost", st.mean_production_cost, "PHP/cycle"),
         ("Mean Net Income", st.mean, "PHP/cycle"),
         ("Median Net Income", st.median, "PHP/cycle"),
-        ("Standard Deviation (Outcome Variability)", st.std, "PHP/cycle"),
+        ("Standard Deviation", st.std, "PHP/cycle"),
         ("Monte Carlo Standard Error (MCSE)", st.mcse, "PHP/cycle"),
-        ("Probability of Financial Loss P(NI < 0)", st.prob_loss, "Probability"),
+        (f"{ci_pct}% CI Lower (Mean)", st.ci_lower, "PHP/cycle"),
+        (f"{ci_pct}% CI Upper (Mean)", st.ci_upper, "PHP/cycle"),
+        ("Minimum Net Income", st.min_val, "PHP/cycle"),
+        ("Maximum Net Income", st.max_val, "PHP/cycle"),
+        ("5th Percentile (P5)", st.p05, "PHP/cycle"),
+        ("25th Percentile (P25)", st.p25, "PHP/cycle"),
+        ("75th Percentile (P75)", st.p75, "PHP/cycle"),
+        ("95th Percentile (P95)", st.p95, "PHP/cycle"),
+        ("Break-Even Price", st.breakeven_price, "PHP/kg"),
+        ("Probability of Loss P(NI < 0)", st.prob_loss, "Probability"),
         ("Probability of Positive Income P(NI > 0)", st.prob_positive, "Probability"),
-        ("Probability of Breaking Even P(NI = 0)", st.prob_breakeven, "Probability"),
-        ("5th Percentile", st.p05, "PHP/cycle"),
-        ("95th Percentile", st.p95, "PHP/cycle"),
-        ("Expected Shortfall (Lower 5% Tail)", st.expected_shortfall_5pct, "PHP/cycle"),
+        ("Expected Shortfall (Lower 5%)", st.expected_shortfall_5pct, "PHP/cycle"),
     ]
-    for c_idx, h in enumerate(["Field", "Value", "Unit / Format"], start=1):
+    for c_idx, h in enumerate(["Metric", "Value", "Unit"], start=1):
         cell = ws_sum.cell(row=4, column=c_idx, value=h)
         cell.fill = HEADER_FILL
         cell.font = HEADER_FONT
@@ -201,21 +163,21 @@ def export_simulation_excel(
         ws_sum.cell(row=r_idx, column=1, value=fld).font = BODY_FONT
         c_val = ws_sum.cell(row=r_idx, column=2, value=val)
         c_val.font = BODY_FONT
-        if unit == "PHP/cycle" and isinstance(val, (int, float)):
+        if unit in ("PHP/cycle", "PHP/kg") and isinstance(val, (int, float)):
             c_val.number_format = PHP_FORMAT
         elif unit == "Probability" and isinstance(val, (int, float)):
             c_val.number_format = PCT_FORMAT
         elif unit == "Cycles" and isinstance(val, int):
             c_val.number_format = INT_FORMAT
         ws_sum.cell(row=r_idx, column=3, value=unit).font = SUBTITLE_FONT
-    ws_sum.column_dimensions["A"].width = 40
-    ws_sum.column_dimensions["B"].width = 36
-    ws_sum.column_dimensions["C"].width = 24
+    ws_sum.column_dimensions["A"].width = 38
+    ws_sum.column_dimensions["B"].width = 22
+    ws_sum.column_dimensions["C"].width = 16
 
     ws_inp = wb.create_sheet("Input Parameters")
-    ws_inp["A1"] = "INPUT PROBABILITY DISTRIBUTIONS"
+    ws_inp["A1"] = "Input Parameters"
     ws_inp["A1"].font = TITLE_FONT
-    ws_inp["A2"] = f"Production cost mode: {cfg.cost_mode}"
+    ws_inp["A2"] = f"Cost Mode: {cfg.cost_mode}"
     ws_inp["A2"].font = SUBTITLE_FONT
     inp_rows = []
     for spec in cfg.active_distributions():
@@ -231,15 +193,15 @@ def export_simulation_excel(
     _write_styled_table(ws_inp, pd.DataFrame(inp_rows), start_row=4)
 
     ws_raw = wb.create_sheet("Raw Simulation Results")
-    ws_raw["A1"] = f"RAW SIMULATION RESULTS (ID={sim_result.simulation_id}, Seed={cfg.seed}, N={cfg.n_iterations:,})"
+    ws_raw["A1"] = f"Raw Simulation Results (N={cfg.n_iterations:,}, Seed={cfg.seed})"
     ws_raw["A1"].font = TITLE_FONT
     raw_df = get_exportable_raw_df(sim_result)
     if len(raw_df) > max_raw_rows:
-        ws_raw["A2"] = f"Showing first {max_raw_rows:,} of {len(raw_df):,} iterations. Use CSV export for all rows."
+        ws_raw["A2"] = f"Showing first {max_raw_rows:,} of {len(raw_df):,} rows (use CSV export for all rows)."
         ws_raw["A2"].font = SUBTITLE_FONT
         raw_df = raw_df.head(max_raw_rows)
     else:
-        ws_raw["A2"] = "Complete iteration-level simulation outputs."
+        ws_raw["A2"] = f"Simulated cycles ({len(raw_df):,} rows)"
         ws_raw["A2"].font = SUBTITLE_FONT
 
     raw_php_cols = {
@@ -264,85 +226,68 @@ def export_simulation_excel(
         freeze_header=True,
     )
 
-    ws_desc = wb.create_sheet("Descriptive Statistics")
-    ws_desc["A1"] = "DESCRIPTIVE STATISTICS — SIMULATED NET INCOME"
-    ws_desc["A1"].font = TITLE_FONT
-    ws_desc["A2"] = "Distribution quantiles and variability across all simulated harvest cycles."
-    ws_desc["A2"].font = SUBTITLE_FONT
-    _write_metric_unit_table(ws_desc, st.to_descriptive_table(), start_row=4)
-
-    ws_risk = wb.create_sheet("Financial Risk Metrics")
-    ws_risk["A1"] = "FINANCIAL RISK & SIMULATION RELIABILITY METRICS"
-    ws_risk["A1"].font = TITLE_FONT
-    ws_risk["A2"] = (
-        "MCSE = SD / sqrt(N) measures numerical precision of the estimated mean; "
-        "do not interpret the Mean CI as a prediction interval for individual farm outcomes."
-    )
-    ws_risk["A2"].font = SUBTITLE_FONT
-    _write_metric_unit_table(ws_risk, st.to_risk_table(), start_row=4)
-
-    ws_scen = wb.create_sheet("Scenario Analysis")
-    ws_scen["A1"] = "SCENARIO ANALYSIS"
-    ws_scen["A1"].font = TITLE_FONT
-    _write_styled_table(
-        ws_scen,
-        scenario_df if scenario_df is not None else pd.DataFrame(),
-        start_row=4,
-        php_cols={"Mean Net Income", "Median Net Income", "Standard Deviation", "5th Percentile", "95th Percentile"},
-        pct_cols={"Probability of Financial Loss"},
-    )
-
-    ws_sens = wb.create_sheet("Sensitivity Analysis")
-    ws_sens["A1"] = "SENSITIVITY & CORRELATION ANALYSIS"
-    ws_sens["A1"].font = TITLE_FONT
-    ws_sens["A2"] = "Correlation measures statistical association in simulated outputs, not proof of causation."
-    ws_sens["A2"].font = SUBTITLE_FONT
-    next_r = _write_styled_table(
-        ws_sens,
-        corr_df if corr_df is not None else pd.DataFrame(),
-        start_row=4,
-        dec_cols={"Spearman Rank Correlation (rho)", "Pearson Correlation (r)"},
-        pct_cols={"Squared Rank Correlation (Approx. Share)"},
-    )
-    if tornado_df is not None and not tornado_df.empty:
-        ws_sens.cell(row=next_r, column=1, value="TORNADO SENSITIVITY").font = TITLE_FONT
-        next_r = _write_styled_table(
-            ws_sens,
-            tornado_df,
-            start_row=next_r + 1,
-            php_cols={"Low Case Mean", "High Case Mean", "Low Delta", "High Delta", "Total Swing"},
-            freeze_header=False,
-        )
-    if oat_df is not None and not oat_df.empty:
-        ws_sens.cell(row=next_r, column=1, value="ONE-AT-A-TIME SENSITIVITY").font = TITLE_FONT
+    if scenario_df is not None and not scenario_df.empty:
+        ws_scen = wb.create_sheet("Scenario Analysis")
+        ws_scen["A1"] = "Scenario Analysis"
+        ws_scen["A1"].font = TITLE_FONT
         _write_styled_table(
-            ws_sens,
-            oat_df,
-            start_row=next_r + 1,
-            php_cols={"Mean Net Income", "Median Net Income", "5th Percentile"},
-            pct_cols={"Probability of Loss"},
-            freeze_header=False,
+            ws_scen,
+            scenario_df,
+            start_row=4,
+            php_cols={"Mean Net Income", "Median Net Income", "Standard Deviation", "5th Percentile", "95th Percentile"},
+            pct_cols={"Probability of Financial Loss"},
         )
 
-    ws_conv = wb.create_sheet("Convergence Analysis")
-    ws_conv["A1"] = "CONVERGENCE ANALYSIS (NUMERICAL STABILITY)"
-    ws_conv["A1"].font = TITLE_FONT
-    if convergence is not None:
+    has_corr = corr_df is not None and not corr_df.empty
+    has_tor = tornado_df is not None and not tornado_df.empty
+    has_oat = oat_df is not None and not oat_df.empty
+    if has_corr or has_tor or has_oat:
+        ws_sens = wb.create_sheet("Sensitivity Analysis")
+        ws_sens["A1"] = "Sensitivity & Correlation Analysis"
+        ws_sens["A1"].font = TITLE_FONT
+        next_r = 4
+        if has_corr:
+            next_r = _write_styled_table(
+                ws_sens,
+                corr_df,
+                start_row=next_r,
+                dec_cols={"Spearman Rank Correlation (rho)", "Pearson Correlation (r)"},
+                pct_cols={"Squared Rank Correlation (Approx. Share)"},
+            )
+        if has_tor:
+            ws_sens.cell(row=next_r, column=1, value="Tornado Sensitivity").font = TITLE_FONT
+            next_r = _write_styled_table(
+                ws_sens,
+                tornado_df,
+                start_row=next_r + 1,
+                php_cols={"Low Case Mean", "High Case Mean", "Low Delta", "High Delta", "Total Swing"},
+                freeze_header=False,
+            )
+        if has_oat:
+            ws_sens.cell(row=next_r, column=1, value="One-at-a-Time Sensitivity").font = TITLE_FONT
+            _write_styled_table(
+                ws_sens,
+                oat_df,
+                start_row=next_r + 1,
+                php_cols={"Mean Net Income", "Median Net Income", "5th Percentile"},
+                pct_cols={"Probability of Loss"},
+                freeze_header=False,
+            )
+
+    if convergence is not None and not convergence.table.empty:
+        ws_conv = wb.create_sheet("Convergence Analysis")
+        ws_conv["A1"] = "Convergence Analysis"
+        ws_conv["A1"].font = TITLE_FONT
         ws_conv["A2"] = convergence.summary_text
         ws_conv["A2"].font = BODY_FONT
-        ws_conv["A3"] = convergence.methodological_caution
-        ws_conv["A3"].font = SUBTITLE_FONT
         _write_styled_table(
             ws_conv,
             convergence.table,
-            start_row=5,
+            start_row=4,
             php_cols={"Mean Net Income", "Standard Deviation", "Monte Carlo Standard Error (MCSE)", "Delta Mean (PHP)", "Delta Std Dev (PHP)"},
             pct_cols={"Probability of Financial Loss"},
             int_cols={"Iterations (N)"},
         )
-    else:
-        ws_conv["A2"] = "Convergence analysis was not executed prior to export."
-        ws_conv["A2"].font = SUBTITLE_FONT
 
     buf = BytesIO()
     wb.save(buf)
