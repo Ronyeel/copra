@@ -1,5 +1,3 @@
-/* Copra Risk Analytics — Native Zero-Lag Client (Python Starlette Backend) */
-
 const COLORS = {
   forest: CopraCharts.THEME.primary,
   green: CopraCharts.THEME.positive,
@@ -50,9 +48,6 @@ window.addEventListener("resize", () => {
   }, 150);
 });
 
-// ------------------------------------------------------------------
-// Navigation & Tab-Aware Lazy Chart Rendering
-// ------------------------------------------------------------------
 function ensureVisibleChartsRendered() {
   if (!latestSim) return;
   if (renderedViewState.simId !== latestSim.simulation_id) {
@@ -113,7 +108,6 @@ document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => goPage(btn.dataset.page));
 });
 
-// Inputs Subtabs
 document.querySelectorAll("#inputs-subtabs .subtab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll("#inputs-subtabs .subtab-btn").forEach((b) => b.classList.remove("active"));
@@ -126,7 +120,6 @@ document.querySelectorAll("#inputs-subtabs .subtab-btn").forEach((btn) => {
   });
 });
 
-// Analysis Subtabs
 document.querySelectorAll("#analysis-subtabs .subtab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     currentAnalysisTab = btn.dataset.atab;
@@ -142,9 +135,6 @@ document.querySelectorAll("#analysis-subtabs .subtab-btn").forEach((btn) => {
   });
 });
 
-// ------------------------------------------------------------------
-// Dynamic Input Parameter Fields & Study Presets
-// ------------------------------------------------------------------
 const DEFAULT_PARAMS = {
   yield: {
     fixed: { value: 700 },
@@ -471,9 +461,6 @@ function updateActiveConfigChips() {
     `<span class="chip"><strong>Cost:</strong> ${costTxt}</span>`;
 }
 
-// ------------------------------------------------------------------
-// Distribution Goodness-of-Fit Assessment (Researcher Tool)
-// ------------------------------------------------------------------
 async function runPriceDistributionFit() {
   const btn = document.getElementById("btn-fit-price");
   const status = document.getElementById("fit-price-status");
@@ -531,9 +518,6 @@ function applyEmpiricalPool(poolKey) {
   renderParamFields("price", { pool: poolKey });
 }
 
-// ------------------------------------------------------------------
-// Monte Carlo Execution & Results
-// ------------------------------------------------------------------
 function metricHTML(label, val, sub, cls = "") {
   return `<div class="metric"><div class="metric-label">${label}</div><div class="metric-val ${cls}">${val}</div><div class="metric-sub">${sub}</div></div>`;
 }
@@ -551,7 +535,6 @@ function renderSimulationEverywhere(data) {
   analysisRanForSim = { simId: data.simulation_id, tabs: new Set() };
   const s = data.stats;
 
-  // Reset analysis containers so stale results from an earlier run are never shown
   ["scen-results", "bench-results", "sens-results", "conv-results"].forEach((id) => {
     document.getElementById(id)?.classList.add("hidden");
   });
@@ -606,9 +589,6 @@ async function runSimulation() {
   }
 }
 
-// ------------------------------------------------------------------
-// Scenarios, Benchmarks, Sensitivity, Convergence & Verification
-// ------------------------------------------------------------------
 async function runScenarios() {
   const btn = document.getElementById("btn-run-scen");
   btn.disabled = true;
@@ -694,9 +674,6 @@ async function runConvergence() {
   }).join("")}</tbody></table>`;
 }
 
-// ------------------------------------------------------------------
-// Native MapLibre GL JS 3D Map (Retained & Connected to Inputs)
-// ------------------------------------------------------------------
 function updateMapModeOptions() {
   const sel = document.getElementById("map-mode");
   if (!sel) return;
@@ -1008,9 +985,6 @@ async function useMunicipalityForSim() {
   document.getElementById("btn-muni-go-sim").classList.remove("hidden");
 }
 
-// ------------------------------------------------------------------
-// Excel (.xlsx/.xls) & CSV Data Import
-// ------------------------------------------------------------------
 let pendingImportFile = { name: "", b64: "" };
 let latestImportPreview = null;
 let importPreviewMode = "records";
@@ -1266,9 +1240,6 @@ async function commitImportedFile() {
   if (mapInstance && mapReady) await refreshMapData();
 }
 
-// ------------------------------------------------------------------
-// Initial Hydration
-// ------------------------------------------------------------------
 async function bootstrap() {
   const r = await fetch("/api/state");
   const st = await r.json();

@@ -20,7 +20,6 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-
 DistType = Literal["fixed", "triangular", "uniform", "normal", "lognormal", "empirical"]
 BasisType = Literal[
     "assumption",
@@ -45,7 +44,6 @@ BASIS_LABELS: Dict[str, str] = {
 MIN_EMPIRICAL_FIT_N = 15
 RECOMMENDED_EMPIRICAL_FIT_N = 30
 
-
 @dataclass
 class DistributionSpec:
     """Specification for an uncertain (or fixed) simulation input."""
@@ -55,7 +53,7 @@ class DistributionSpec:
     params: Dict[str, Any] = field(default_factory=dict)
     basis: BasisType = "assumption"
     notes: str = ""
-    enforce_positive: bool = False  # True for selling price (> 0), False for >= 0
+    enforce_positive: bool = False
     unit: str = ""
     source: str = "Provisional Research Assumption"
 
@@ -75,7 +73,6 @@ class DistributionSpec:
             "Notes": self.notes,
         }
 
-
 def arithmetic_to_lognormal_params(mean: float, std: float) -> Tuple[float, float]:
     """Convert positive arithmetic mean and std to underlying lognormal (mu_log, sigma_log).
 
@@ -92,7 +89,6 @@ def arithmetic_to_lognormal_params(mean: float, std: float) -> Tuple[float, floa
     mu_log = math.log(mean) - 0.5 * (sigma_log ** 2)
     return mu_log, sigma_log
 
-
 def lognormal_to_arithmetic_stats(mu_log: float, sigma_log: float) -> Dict[str, float]:
     """Compute arithmetic mean, median, mode, and std from underlying (mu_log, sigma_log)."""
     if sigma_log <= 0:
@@ -102,7 +98,6 @@ def lognormal_to_arithmetic_stats(mu_log: float, sigma_log: float) -> Dict[str, 
     mode = math.exp(mu_log - (sigma_log ** 2))
     std = mean * math.sqrt(math.expm1(sigma_log ** 2))
     return {"mean": mean, "median": median, "mode": mode, "std": std}
-
 
 def validate_distribution_spec(spec: DistributionSpec) -> List[str]:
     """Validate a DistributionSpec and return a list of error messages (empty if valid)."""
@@ -129,7 +124,6 @@ def validate_distribution_spec(spec: DistributionSpec) -> List[str]:
             if not (mn <= md <= mx):
                 errors.append(f"{spec.variable_name}: Triangular parameters must satisfy min <= mode <= max.")
             if mn == mx:
-                # Allowed only as degenerate fixed value, warn or handle in sampler
                 pass
 
     elif d == "uniform":
@@ -183,7 +177,6 @@ def validate_distribution_spec(spec: DistributionSpec) -> List[str]:
 
     return errors
 
-
 def sample_distribution(
     spec: DistributionSpec,
     n: int,
@@ -233,7 +226,6 @@ def sample_distribution(
         if std == 0.0:
             return np.full(n, max(mean, lb), dtype=float)
         if u is None and mean >= lb:
-            # Fast vectorized rejection sampling for exact lower-truncated normal (10-20x faster than scipy.stats.truncnorm.rvs)
             draws = rng.normal(loc=mean, scale=std, size=n)
             bad = draws < lb
             while np.any(bad):
@@ -268,7 +260,6 @@ def sample_distribution(
 
     raise ValueError(f"Unsupported distribution type: {d}")
 
-
 @dataclass
 class FitCandidateResult:
     """Goodness-of-fit evaluation for a single candidate probability distribution."""
@@ -284,7 +275,6 @@ class FitCandidateResult:
     aic: float
     bic: float
     interpretation: str
-
 
 def fit_candidate_distributions(
     data: np.ndarray,
@@ -362,7 +352,6 @@ def fit_candidate_distributions(
             if scipy_name == "lognorm":
                 if np.any(arr <= 0):
                     continue
-                # Fix floc=0 so standard 2-parameter lognormal is fitted (strictly positive support)
                 params = dist_obj.fit(arr, floc=0)
                 k = 2
                 s, loc, scale = params
@@ -395,19 +384,16 @@ def fit_candidate_distributions(
             else:
                 continue
 
-            # Log-likelihood, AIC, BIC
             pdf_vals = dist_obj.pdf(arr, *params)
             pdf_vals = np.clip(pdf_vals, 1e-300, None)
             ll = float(np.sum(np.log(pdf_vals)))
             aic = 2.0 * k - 2.0 * ll
             bic = k * math.log(n) - 2.0 * ll
 
-            # Observed KS statistic
             ks_stat, ks_asymp_p = stats.kstest(arr, dist_obj.cdf, args=params)
             ks_stat = float(ks_stat)
             ks_asymp_p = float(ks_asymp_p)
 
-            # Parametric bootstrap KS p-value (accounts for parameter estimation from same sample)
             boot_stats = np.empty(n_bootstrap, dtype=float)
             valid_boot = 0
             for b_idx in range(n_bootstrap):

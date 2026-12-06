@@ -27,7 +27,6 @@ from data.municipality_data import (
     normalize_municipality_id,
 )
 
-
 @dataclass
 class DatasetMetadata:
     """Structured provenance metadata for an imported agricultural dataset."""
@@ -40,7 +39,6 @@ class DatasetMetadata:
     notes: str = ""
     filename: str = ""
     sheet_name: Optional[str] = None
-
 
 @dataclass
 class ImportValidationReport:
@@ -61,7 +59,6 @@ class ImportValidationReport:
     def is_valid(self) -> bool:
         return len(self.errors) == 0 and self.valid_rows > 0
 
-
 def inspect_uploaded_file(file_bytes: bytes, filename: str) -> Tuple[List[str], Optional[str]]:
     """Return worksheet names (if Excel) and any read error message."""
     try:
@@ -69,7 +66,6 @@ def inspect_uploaded_file(file_bytes: bytes, filename: str) -> Tuple[List[str], 
         return sheets, None
     except Exception as exc:
         return [], str(exc)
-
 
 def detect_and_unpivot_wide_year_matrix(df: pd.DataFrame) -> Tuple[pd.DataFrame, bool]:
     """If `df` is a wide Municipality × Year matrix (e.g. Municipality, 2016..2025),
@@ -96,7 +92,6 @@ def detect_and_unpivot_wide_year_matrix(df: pd.DataFrame) -> Tuple[pd.DataFrame,
     melted["Year"] = pd.to_numeric(melted["Year"], errors="coerce").astype("Int64")
     return melted, True
 
-
 def parse_uploaded_file(
     file_bytes: bytes,
     filename: str,
@@ -111,7 +106,6 @@ def parse_uploaded_file(
     except Exception as exc:
         return None, str(exc)
 
-
 def auto_detect_column(columns: List[str], candidates: Tuple[str, ...]) -> Optional[str]:
     """Guess a likely column name from common agricultural dataset headers."""
     lowered = {c.lower().strip(): c for c in columns}
@@ -124,7 +118,6 @@ def auto_detect_column(columns: List[str], candidates: Tuple[str, ...]) -> Optio
             if cand in cl:
                 return c
     return None
-
 
 def validate_agricultural_import(
     df: pd.DataFrame,
@@ -156,7 +149,6 @@ def validate_agricultural_import(
     work = df.copy()
     row_rejected = pd.Series(False, index=work.index)
 
-    # 1. Municipality validation (if mapped)
     muni_col = column_mapping.get("municipality")
     if muni_col and muni_col in work.columns:
         norm_ids = work[muni_col].apply(normalize_municipality_id)
@@ -184,7 +176,6 @@ def validate_agricultural_import(
     elif require_municipality:
         report.errors.append("A municipality column is required to connect records to the Camarines Norte map.")
 
-    # 2. Year validation (optional)
     year_col = column_mapping.get("year")
     if year_col and year_col in work.columns:
         raw_yr = work[year_col]
@@ -193,7 +184,6 @@ def validate_agricultural_import(
         if invalid_yr.any():
             report.warnings.append(f"{int(invalid_yr.sum())} row(s) have non-numeric year values (preserved as missing).")
 
-    # 3. Numeric variable validation (preserve blanks as NaN; never coerce to 0)
     any_valid_num = pd.Series(False, index=work.index)
     for key in numeric_keys:
         col = column_mapping[key]
@@ -204,7 +194,6 @@ def validate_agricultural_import(
         parsed = pd.to_numeric(raw, errors="coerce")
         is_non_numeric = (~is_blank) & parsed.isna()
 
-        # Domain checks: price > 0, yield & costs >= 0 (farm_income may be negative)
         if key == "price":
             is_bad_domain = parsed.notna() & (parsed <= 0)
         elif key != "farm_income":
@@ -227,12 +216,10 @@ def validate_agricultural_import(
                 f"Column '{col}': {invalid_cnt} invalid numeric value(s) detected and excluded from calculations."
             )
 
-        # Store cleaned numeric column (invalid entries become NaN, original blanks remain NaN)
         cleaned_series = parsed.mask(invalid_mask, np.nan)
         work[col] = cleaned_series
         any_valid_num = any_valid_num | cleaned_series.notna()
 
-    # Rows with zero valid numeric observations across all mapped columns are rejected
     no_data_rows = ~any_valid_num
     final_rejected = row_rejected | no_data_rows
     report.rejected_rows = int(final_rejected.sum())
@@ -243,7 +230,6 @@ def validate_agricultural_import(
         report.errors.append("No valid numeric observations remain after validation.")
 
     return report
-
 
 def commit_imported_dataset(
     session_state: Any,
@@ -265,7 +251,6 @@ def commit_imported_dataset(
 
     connected_vars: List[str] = []
 
-    # 1. Populate empirical arrays (historical observations only)
     for var_key in ("price", "yield", "labor", "harvesting", "drying", "transportation", "other", "total_cost", "farm_income"):
         col = column_mapping.get(var_key)
         if col and col in df.columns:
@@ -274,7 +259,6 @@ def commit_imported_dataset(
                 emp_arrays[var_key] = vals
                 connected_vars.append(var_key)
 
-    # 2. Connect to MapLibre Municipality Explorer if municipality column was mapped
     if muni_col and muni_col in df.columns and report.matched_municipalities:
         if column_mapping.get("price"):
             muni_tables["price"] = {
@@ -313,7 +297,6 @@ def commit_imported_dataset(
             }
         session_state["muni_data_version"] = session_state.get("muni_data_version", 0) + 1
 
-    # 3. Record dataset provenance metadata for Export & Audit trail
     record = {
         "dataset_name": metadata.dataset_name or metadata.filename,
         "source": metadata.source or "User Upload",
@@ -334,7 +317,6 @@ def commit_imported_dataset(
     session_state.setdefault("import_history", []).append(record)
     return record
 
-
 def get_available_price_years(muni_tables: Dict[str, Any]) -> List[int]:
     """Return sorted descending list of observation years in the active price table."""
     if "price" in muni_tables and muni_tables["price"].get("year_col"):
@@ -344,7 +326,6 @@ def get_available_price_years(muni_tables: Dict[str, Any]) -> List[int]:
             yrs = pd.to_numeric(df[ycol], errors="coerce").dropna().astype(int).unique()
             return sorted(yrs.tolist(), reverse=True)
     return []
-
 
 def get_map_bundle(
     session_state: Any,
@@ -372,7 +353,6 @@ def get_map_bundle(
 
     return geojson, session_state["_choro_cache"]
 
-
 def get_municipality_details(
     session_state: Any,
     muni_id: str,
@@ -396,7 +376,6 @@ def get_municipality_details(
         )
     return cache[cache_key]
 
-
 def transfer_municipality_to_config(
     session_state: Any,
     summary: MunicipalitySummary,
@@ -406,7 +385,6 @@ def transfer_municipality_to_config(
     _, populated = apply_municipality_data_to_config(summary, cfg)
     session_state["active_muni_id"] = summary.muni_id
     return populated
-
 
 def summarize_exported_simulation_excel(file_bytes: bytes, filename: str) -> Optional[Dict[str, Any]]:
     """Detect and summarize a workbook created by `export_simulation_excel`.

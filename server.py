@@ -11,7 +11,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import base64
-import json
 import math
 import numpy as np
 import pandas as pd
@@ -44,7 +43,6 @@ from core.simulation import (
     validate_simulation_config,
 )
 from core.validation import (
-    UNAVAILABLE_EMPIRICAL_STATEMENT,
     run_computational_verification,
     run_empirical_validation,
     run_input_validation_checks,
@@ -71,14 +69,11 @@ from services.data_service import (
     inspect_uploaded_file,
     parse_uploaded_file,
     validate_agricultural_import,
-    summarize_exported_simulation_excel,
 )
 from utils.formatting import format_php
 
-
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
-
 
 @dataclass
 class AppState:
@@ -106,10 +101,8 @@ class AppState:
             if tbl is not None:
                 self.muni_tables["price"] = tbl
 
-
 STATE = AppState()
 STATE.ensure_default_prices()
-
 
 def _clean_json(obj: Any) -> Any:
     """Convert NumPy/NaN values into strict JSON-safe Python primitives."""
@@ -125,7 +118,6 @@ def _clean_json(obj: Any) -> Any:
     if isinstance(obj, np.ndarray):
         return _clean_json(obj.tolist())
     return obj
-
 
 def _parse_dist_spec(
     raw: Dict[str, Any],
@@ -159,14 +151,13 @@ def _parse_dist_spec(
 
     return DistributionSpec(
         variable_name=var_name,
-        dist_type=dtype,  # type: ignore[arg-type]
+        dist_type=dtype,
         params=params,
-        basis=basis,  # type: ignore[arg-type]
+        basis=basis,
         enforce_positive=enforce_positive,
         unit=unit,
         source=source,
     )
-
 
 def _config_from_payload(payload: Dict[str, Any]) -> SimulationConfig:
     cfg = SimulationConfig()
@@ -211,7 +202,6 @@ def _config_from_payload(payload: Dict[str, Any]) -> SimulationConfig:
 
     return cfg
 
-
 def _serialize_dist_spec(spec: DistributionSpec) -> Dict[str, Any]:
     if spec.dist_type == "empirical":
         arr = np.asarray(spec.params.get("data", []), dtype=float)
@@ -228,7 +218,6 @@ def _serialize_dist_spec(spec: DistributionSpec) -> Dict[str, Any]:
             "source": spec.source,
         }
     return {"dist_type": spec.dist_type, "params": spec.params, "source": spec.source}
-
 
 def _config_to_dict(cfg: SimulationConfig) -> Dict[str, Any]:
     return {
@@ -251,7 +240,6 @@ def _config_to_dict(cfg: SimulationConfig) -> Dict[str, Any]:
         "total_cost_dist": _serialize_dist_spec(cfg.total_cost_dist),
     }
 
-
 def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[str, Any]:
     """Compute pre-binned chart arrays and smooth Gaussian KDE in Python (~18 KB JSON)."""
     df = res.dataframe
@@ -259,7 +247,6 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
     n = len(ni)
     s = res.stats
 
-    # 1. Balanced Freedman-Diaconis Histogram (26-36 bins) + Smooth 360-point Gaussian KDE
     d_min, d_max = float(np.min(ni)), float(np.max(ni))
     iqr = float(s.p75 - s.p25)
     if iqr > 0 and n > 1:
@@ -289,7 +276,6 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
     max_density = float(max(np.max(density) if density.size else 0.0, max(kde_y) if kde_y else 0.0))
     max_pct = float(max(np.max(pct) if pct.size else 0.0, max(kde_pct) if kde_pct else 0.0))
 
-    # 2. Running Mean Convergence Trace (±1.96 MCSE)
     idx = np.unique(np.concatenate([np.arange(20, min(n, 200), 10), np.geomspace(min(n, 200), n, num=min(180, max(2, n))).astype(int)]))
     idx = idx[(idx >= 10) & (idx <= n)]
     if idx.size == 0 or idx[-1] != n:
@@ -300,11 +286,9 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
     r_vars = np.maximum(0.0, (cs2[idx - 1] - idx * (r_means ** 2)) / np.maximum(idx - 1, 1))
     r_mcse = np.sqrt(r_vars / idx)
 
-    # 3. CDF (250 quantile points)
     q_grid = np.linspace(0.0, 1.0, 250)
     cdf_x = np.quantile(ni, q_grid)
 
-    # 4. Pre-binned Input Histograms + Smooth Gaussian KDE (Yield, Price, Cost)
     def _prebin_with_kde(arr: np.ndarray) -> Dict[str, Any]:
         vmin, vmax = float(np.min(arr)), float(np.max(arr))
         mean_v = float(np.mean(arr))
@@ -368,14 +352,12 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
             "max": vmax,
         }
 
-    # 5. Gross Revenue vs Net Income: Full/High-Density WebGL Scatter + Exact 2D Density Grid (All N)
     gr_all = df["Simulated Gross Revenue"].to_numpy()
     cost_all = df["Total Production Cost"].to_numpy()
     max_scatter = 25_000
     if n <= max_scatter:
         sc_idx = np.arange(n, dtype=int)
     else:
-        # Preserve all negative net-income observations so loss tail is never discarded
         neg_idx = np.flatnonzero(ni < 0)
         pos_idx = np.flatnonzero(ni >= 0)
         if len(neg_idx) >= max_scatter:
@@ -389,7 +371,6 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
     ni_sc = np.round(ni[sc_idx], 2)
     cost_sc = np.round(cost_all[sc_idx], 2)
 
-    # Exact 2D histogram over ALL N simulated cycles (for Density View toggle)
     gr_min, gr_max = float(np.min(gr_all)), float(np.max(gr_all))
     ni_min, ni_max = float(np.min(ni)), float(np.max(ni))
     h2_counts, h2_xedges, h2_yedges = np.histogram2d(
@@ -403,7 +384,6 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
     h2_xc = 0.5 * (h2_xedges[:-1] + h2_xedges[1:])
     h2_yc = 0.5 * (h2_yedges[:-1] + h2_yedges[1:])
 
-    # Exact descriptive OLS reference line over ALL N observations (non-causal)
     ols_line: Optional[Dict[str, float]] = None
     if n >= 2 and float(np.std(gr_all)) > 1e-6:
         slope, intercept = np.polyfit(gr_all, ni, 1)
@@ -467,7 +447,6 @@ def _build_chart_payload(res: SimulationResult, kde_bw: Any = "scott") -> Dict[s
             },
         },
     }
-
 
 def _sim_response_payload(res: SimulationResult) -> Dict[str, Any]:
     s = res.stats
@@ -560,7 +539,6 @@ def _sim_response_payload(res: SimulationResult) -> Dict[str, Any]:
         }
     )
 
-
 def _get_cached_chart_payload(res: SimulationResult) -> Dict[str, Any]:
     fp = res.config.fingerprint()
     if STATE.chart_cache_fp == fp and STATE.chart_payload_cache is not None:
@@ -570,13 +548,8 @@ def _get_cached_chart_payload(res: SimulationResult) -> Dict[str, Any]:
     STATE.chart_payload_cache = payload
     return payload
 
-
-# ----------------------------------------------------------------------
-# API Route Handlers
-# ----------------------------------------------------------------------
 async def index(_: Request) -> Response:
     return FileResponse(WEB_DIR / "index.html")
-
 
 async def api_state(_: Request) -> JSONResponse:
     years: List[int] = []
@@ -610,7 +583,6 @@ async def api_state(_: Request) -> JSONResponse:
         )
     )
 
-
 async def api_simulate(request: Request) -> JSONResponse:
     try:
         payload = await request.json()
@@ -641,14 +613,12 @@ async def api_simulate(request: Request) -> JSONResponse:
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
-
 async def api_scenarios(_: Request) -> JSONResponse:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
     comp_df, _ = run_scenario_analysis(STATE.config, default_scenarios())
     STATE.scenario_df = comp_df
     return JSONResponse(_clean_json({"rows": comp_df.to_dict(orient="records")}))
-
 
 async def api_sensitivity(request: Request) -> JSONResponse:
     if STATE.sim_result is None:
@@ -685,7 +655,6 @@ async def api_sensitivity(request: Request) -> JSONResponse:
         )
     )
 
-
 async def api_study_benchmarks(_: Request) -> JSONResponse:
     arr, label, src = get_price_pool(STATE.muni_tables, "all")
     if arr.size == 0:
@@ -715,7 +684,6 @@ async def api_study_benchmarks(_: Request) -> JSONResponse:
             }
         )
     )
-
 
 async def api_fit_price(request: Request) -> JSONResponse:
     try:
@@ -753,7 +721,6 @@ async def api_fit_price(request: Request) -> JSONResponse:
         return JSONResponse(payload)
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-
 
 async def api_convergence(request: Request) -> JSONResponse:
     body = await request.json() if await request.body() else {}
@@ -800,10 +767,8 @@ async def api_convergence(request: Request) -> JSONResponse:
         )
     )
 
-
 async def api_map_geojson(_: Request) -> JSONResponse:
     return JSONResponse(load_camarines_norte_geojson())
-
 
 async def api_map_data(request: Request) -> JSONResponse:
     mode = request.query_params.get("mode", "Copra Price")
@@ -831,7 +796,6 @@ async def api_map_data(request: Request) -> JSONResponse:
             }
         )
     )
-
 
 async def api_map_municipality(request: Request) -> JSONResponse:
     muni_id = request.path_params["muni_id"]
@@ -883,7 +847,6 @@ async def api_map_municipality(request: Request) -> JSONResponse:
         )
     )
 
-
 async def api_map_use_for_sim(request: Request) -> JSONResponse:
     body = await request.json()
     muni_id = body.get("muni_id", STATE.selected_muni)
@@ -904,7 +867,6 @@ async def api_map_use_for_sim(request: Request) -> JSONResponse:
             }
         )
     )
-
 
 async def api_export_excel(_: Request) -> Response:
     if STATE.sim_result is None:
@@ -930,7 +892,6 @@ async def api_export_excel(_: Request) -> Response:
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
-
 async def api_export_csv(_: Request) -> Response:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
@@ -941,7 +902,6 @@ async def api_export_csv(_: Request) -> Response:
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
-
 async def api_export_summary_csv(_: Request) -> Response:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
@@ -951,7 +911,6 @@ async def api_export_summary_csv(_: Request) -> Response:
         media_type="text/csv",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
-
 
 async def api_export_pdf(_: Request) -> Response:
     if STATE.sim_result is None:
@@ -973,7 +932,6 @@ async def api_export_pdf(_: Request) -> Response:
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
-
 
 async def api_import_preview(request: Request) -> JSONResponse:
     """Parse an uploaded .xlsx/.xls/.csv (base64), auto-unpivot wide matrices, and return preview + validation."""
@@ -1068,7 +1026,6 @@ async def api_import_preview(request: Request) -> JSONResponse:
                         rec_row[k] = round(float(nv), 2) if pd.notna(nv) else None
                 valid_preview.append(rec_row)
 
-            # Build per-municipality summary (valid count, missing/blank count, average, min-max)
             primary_num_key = next((k for k in ("price", "yield", "total_cost", "farm_income") if col_map.get(k)), None)
             if mcol and mcol in df.columns and primary_num_key:
                 pcol = col_map[primary_num_key]
@@ -1125,7 +1082,6 @@ async def api_import_preview(request: Request) -> JSONResponse:
         )
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
-
 
 async def api_import_commit(request: Request) -> JSONResponse:
     """Validate and commit an uploaded .xlsx/.xls/.csv into active server state & 3D MapLibre map."""
@@ -1185,7 +1141,6 @@ async def api_import_commit(request: Request) -> JSONResponse:
     except Exception as exc:
         return JSONResponse({"error": str(exc)}, status_code=400)
 
-
 app = Starlette(
     routes=[
         Route("/", index),
@@ -1209,7 +1164,6 @@ app = Starlette(
         Mount("/static", app=StaticFiles(directory=str(WEB_DIR)), name="static"),
     ]
 )
-
 
 if __name__ == "__main__":
     import os

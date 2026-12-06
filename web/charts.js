@@ -1,14 +1,6 @@
-/* Copra Risk Analytics — Global Chart & Data Visualization System
- * Unified statistical research styling, reusable layout/axis helpers,
- * WebGL dense scatter + 2D density views, and modal inspection.
- */
-
 (function (global) {
   "use strict";
 
-  // ------------------------------------------------------------------
-  // 1. Global Visual Identity Palette & Typography
-  // ------------------------------------------------------------------
   const CHART_THEME = {
     primary: "#245B35",
     darkGreen: "#174526",
@@ -45,12 +37,8 @@
     },
   };
 
-  // Track last rendered spec per divId for instant full-screen modal inspection
   const CHART_REGISTRY = new Map();
 
-  // ------------------------------------------------------------------
-  // 2. Formatting Helpers
-  // ------------------------------------------------------------------
   function fmtPHP(v, dec = 2) {
     if (v === null || v === undefined || Number.isNaN(v)) return "N/A";
     const sign = v < 0 ? "-" : "";
@@ -73,9 +61,6 @@
     });
   }
 
-  // ------------------------------------------------------------------
-  // 3. Reusable Chart Styling & Axis Helpers
-  // ------------------------------------------------------------------
   function applyChartTheme(layout) {
     layout.font = Object.assign(
       {
@@ -291,9 +276,6 @@
     Plotly.react(divId, traces, layout, cfg);
   }
 
-  // ------------------------------------------------------------------
-  // 4. Full-Screen Chart Inspection Modal
-  // ------------------------------------------------------------------
   function openChartModal(divId) {
     const spec = CHART_REGISTRY.get(divId);
     if (!spec) return;
@@ -317,11 +299,6 @@
     if (target && target.data) Plotly.purge(target);
   }
 
-  // ------------------------------------------------------------------
-  // 5. Individual Standardized Chart Renderers
-  // ------------------------------------------------------------------
-
-  /** A. Net Income Probability Distribution (Percentage Share + Smooth Trend Curve) */
   function renderNetIncomeDistribution(divId, data, height = 435) {
     const h = data.charts.histogram;
     const s = data.stats;
@@ -457,7 +434,6 @@
     plotChart(divId, traces, layout);
   }
 
-  /** Running Mean Trace (Dark Green Line + Subtle Light-Green 95% CI Band) */
   function renderRunningMeanTrace(divId, data, height = 395) {
     const rm = data.charts.running_mean;
     const custom = rm.x.map((_, i) => [rm.lower[i], rm.upper[i]]);
@@ -514,7 +490,6 @@
     plotChart(divId, traces, layout);
   }
 
-  /** B. Cumulative Distribution Function (Chance of Earning <= Amount) */
   function renderCdfChart(divId, data, height = 345) {
     const cdf = data.charts.cdf;
     const s = data.stats;
@@ -587,7 +562,6 @@
     Plotly.newPlot(divId, traces, layout, cfg);
   }
 
-  /** Risk Quantiles Bar Chart */
   function renderRiskQuantiles(divId, data, height = 345) {
     const q = data.charts.quantiles;
     const qColors = q.values.map((v, i) =>
@@ -635,7 +609,6 @@
     Plotly.newPlot(divId, traces, layout, cfg);
   }
 
-  /** C, D, E. Input Distributions (Copra Yield, Farmgate Price, Production Cost) */
   function renderInputDistribution(divId, kind, data, height = 290) {
     const d = data.charts.inputs[kind];
     const costMode = data.config && data.config.cost_mode === "total" ? "total" : "itemized";
@@ -733,7 +706,6 @@
     Plotly.newPlot(divId, traces, layout, cfg);
   }
 
-  /** 3. Gross Revenue vs. Net Income (WebGL Scatter + Optional 2D Density View) */
   function renderGrossRevenueVsNetIncome(divId, data, viewMode = "scatter", showTrend = true, height = 400) {
     const sc = data.charts.scatter;
     const totalN = sc.total_n || sc.gr.length;
@@ -749,7 +721,6 @@
 
     if (viewMode === "density" && sc.density2d) {
       subtitle = `2D Density Aggregation (All ${totalN.toLocaleString()} Simulated Cycles — Display Technique)`;
-      // Mask zero cells as null so empty background remains pure white
       const zMasked = sc.density2d.z.map((row) => row.map((v) => (v > 0 ? v : null)));
       traces.push({
         type: "heatmap",
@@ -846,7 +817,6 @@
       }
     }
 
-    // Optional descriptive linear reference line (computed over ALL N cycles)
     if (showTrend && sc.ols) {
       traces.push({
         type: "scatter",
@@ -888,7 +858,6 @@
     Plotly.newPlot(divId, traces, layout, cfg);
   }
 
-  /** F. Scenario Comparison Charts */
   function _scenarioColor(name) {
     const low = String(name || "").toLowerCase();
     if (low.includes("base")) return CHART_THEME.primary;
@@ -991,9 +960,7 @@
     plotChart(lossDivId, lossTraces, lossLayout);
   }
 
-  /** G. Sensitivity Tornado Chart & Combined Yield × Price Heatmap */
   function renderSensitivityCharts(tornadoDivId, heatmapDivId, data, swingPct) {
-    // Sort ascending by total swing so largest impact variable appears at TOP of horizontal bar chart
     const tor = data.tornado
       .slice()
       .sort((a, b) => {
@@ -1006,7 +973,6 @@
     const lowD = tor.map((r) => r["Low Delta"]);
     const highD = tor.map((r) => r["High Delta"]);
 
-    // Separate strictly into negative-impact vs positive-impact directions for clarity
     const negX = tor.map((r) => Math.min(r["Low Delta"], r["High Delta"], 0));
     const posX = tor.map((r) => Math.max(r["Low Delta"], r["High Delta"], 0));
     const negTag = tor.map((r) => (r["Low Delta"] <= r["High Delta"] ? `-${swingPct}% input` : `+${swingPct}% input`));
@@ -1070,7 +1036,6 @@
     addZeroReferenceLine(torLayout, "x", null);
     plotChart(tornadoDivId, torTraces, torLayout);
 
-    // Combined Yield x Price Heatmap
     const hm = data.heatmap;
     const hmTraces = [
       {
@@ -1111,7 +1076,6 @@
     plotChart(heatmapDivId, hmTraces, hmLayout);
   }
 
-  /** H. Convergence Analysis Charts (Mean Stability + Tolerance Band, MCSE Decay) */
   function renderConvergenceCharts(meanDivId, mcseDivId, data) {
     const rows = data.table;
     const ns = rows.map((r) => r["Iterations (N)"]);
@@ -1171,7 +1135,6 @@
     l1.xaxis.ticktext = ns.map((n) => n.toLocaleString());
     plotChart(meanDivId, meanTraces, l1);
 
-    // Theoretical O(1/sqrt(N)) decay anchored to first checkpoint
     const theo = ns.map((n) => mcses[0] * Math.sqrt(ns[0] / n));
     const mcseTraces = [
       {
@@ -1215,7 +1178,6 @@
     plotChart(mcseDivId, mcseTraces, l2);
   }
 
-  /** Municipal Historical Annual Price Trend (3D Map Side Panel) */
   function renderMunicipalPriceTrend(divId, muniName, annualPrices) {
     const valid = annualPrices.prices.filter((v) => v !== null && v !== undefined && !Number.isNaN(v));
     const meanP = valid.length ? valid.reduce((a, b) => a + b, 0) / valid.length : null;

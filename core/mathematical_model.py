@@ -20,7 +20,6 @@ import numpy as np
 
 Numeric = Union[float, int, np.ndarray]
 
-
 def compute_gross_revenue(yield_kg: Numeric, price_php: Numeric) -> Numeric:
     """Compute Gross Revenue: GR = Y * P (PHP/cycle)."""
     if np.any(np.asarray(yield_kg) < 0):
@@ -28,7 +27,6 @@ def compute_gross_revenue(yield_kg: Numeric, price_php: Numeric) -> Numeric:
     if np.any(np.asarray(price_php) <= 0):
         raise ValueError("Farmgate selling price (P) must be strictly positive (> 0 PHP/kg).")
     return yield_kg * price_php
-
 
 def compute_total_production_cost(
     labor: Numeric,
@@ -50,13 +48,11 @@ def compute_total_production_cost(
             raise ValueError(f"{name} must be nonnegative (>= 0 PHP/cycle).")
     return labor + harvesting + drying + transportation + other
 
-
 def compute_net_income(gross_revenue: Numeric, total_cost: Numeric) -> Numeric:
     """Compute Net Income: NI = GR - C (PHP/cycle)."""
     if np.any(np.asarray(total_cost) < 0):
         raise ValueError("Total production cost (C) must be nonnegative (>= 0 PHP/cycle).")
     return gross_revenue - total_cost
-
 
 def compute_iteration_net_income(
     yield_kg: Numeric,
@@ -66,7 +62,6 @@ def compute_iteration_net_income(
     """Compute Monte Carlo iteration Net Income: NI_i = Y_i * P_i - C_i."""
     gr = compute_gross_revenue(yield_kg, price_php)
     return compute_net_income(gr, total_cost)
-
 
 def compute_breakeven_price(total_cost: Numeric, yield_kg: Numeric) -> Numeric:
     """Compute break-even farmgate selling price: BE = C / Y (PHP/kg)."""

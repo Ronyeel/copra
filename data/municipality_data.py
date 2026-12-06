@@ -19,10 +19,8 @@ import pandas as pd
 from core.distributions import DistributionSpec
 from core.simulation import SimulationConfig, SimulationResult
 
-
 GEOJSON_PATH = Path(__file__).resolve().parent / "camarines_norte_municipalities.geojson"
 DEFAULT_PRICE_WORKBOOK = Path(__file__).resolve().parent.parent / "COPRION_Municipal_Copra_Prices_2016_2025.xlsx"
-
 
 @lru_cache(maxsize=1)
 def load_default_municipal_price_table() -> Optional[Dict[str, Any]]:
@@ -54,7 +52,6 @@ MUNICIPALITY_REGISTRY: Dict[str, Dict[str, str]] = {
     "vinzons": {"name": "Vinzons", "psgc": "0501612000"},
 }
 
-# Common spelling, abbreviation, and PSGC aliases -> canonical muni_id
 _ALIASES: Dict[str, str] = {
     "basud": "basud",
     "capalonga": "capalonga",
@@ -83,7 +80,6 @@ for _mid, _meta in MUNICIPALITY_REGISTRY.items():
     _ALIASES[_meta["psgc"]] = _mid
     _ALIASES[_meta["psgc"].lstrip("0")] = _mid
 
-
 def normalize_municipality_id(raw_value: Any) -> Optional[str]:
     """Normalize municipality names, abbreviations, or PSGC codes to a canonical muni_id.
 
@@ -95,7 +91,6 @@ def normalize_municipality_id(raw_value: Any) -> Optional[str]:
     text = str(raw_value).strip()
     if not text:
         return None
-    # Handle numeric PSGC stored as float (e.g., 501601000.0)
     if re.fullmatch(r"\d+(\.0+)?", text):
         digits = text.split(".")[0].zfill(10)
         return _ALIASES.get(digits)
@@ -107,13 +102,11 @@ def normalize_municipality_id(raw_value: Any) -> Optional[str]:
     slug = re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
     return _ALIASES.get(slug)
 
-
 @lru_cache(maxsize=1)
 def load_camarines_norte_geojson() -> Dict[str, Any]:
     """Load the authentic Camarines Norte 12-municipality GeoJSON FeatureCollection once."""
     with open(GEOJSON_PATH, "r", encoding="utf-8") as f:
         return json.load(f)
-
 
 @dataclass
 class VariableStats:
@@ -128,7 +121,6 @@ class VariableStats:
     values: np.ndarray
     unit: str
 
-
 @dataclass
 class MunicipalitySummary:
     """Complete agricultural data summary for a single Camarines Norte municipality."""
@@ -138,20 +130,19 @@ class MunicipalitySummary:
     psgc: str
     price: Optional[VariableStats] = None
     yield_kg: Optional[VariableStats] = None
-    costs: Dict[str, VariableStats] = field(default_factory=dict)  # only populated cost categories
+    costs: Dict[str, VariableStats] = field(default_factory=dict)
     total_records: int = 0
     observation_period: str = "No data available"
     missing_variables: List[str] = field(default_factory=list)
     units_summary: Dict[str, str] = field(default_factory=dict)
     sim_loss_prob: Optional[float] = None
     sim_mean_income: Optional[float] = None
-    annual_prices: Optional[pd.DataFrame] = None  # columns: year, copra_price (preserving NaNs)
+    annual_prices: Optional[pd.DataFrame] = None
     missing_years: List[int] = field(default_factory=list)
 
     @property
     def has_any_data(self) -> bool:
         return self.price is not None or self.yield_kg is not None or len(self.costs) > 0
-
 
 def _calc_var_stats(values: np.ndarray, unit: str) -> Optional[VariableStats]:
     arr = np.asarray(values, dtype=float)
@@ -169,7 +160,6 @@ def _calc_var_stats(values: np.ndarray, unit: str) -> Optional[VariableStats]:
         unit=unit,
     )
 
-
 def extract_municipality_records(
     df: pd.DataFrame,
     muni_col: str,
@@ -182,7 +172,6 @@ def extract_municipality_records(
     if cache_col not in df.columns:
         df[cache_col] = df[muni_col].map(normalize_municipality_id)
     return df.loc[df[cache_col] == muni_id]
-
 
 def get_municipality_summary(
     muni_id: str,
@@ -229,7 +218,6 @@ def get_municipality_summary(
             parsed = pd.to_datetime(sub_df[dcol], errors="coerce").dropna()
             dates_found.extend(parsed.tolist())
 
-    # 1. Price records
     if "price" in muni_tables:
         cfg_p = muni_tables["price"]
         sub_all = extract_municipality_records(cfg_p["df"], cfg_p["muni_col"], cid)
@@ -255,7 +243,6 @@ def get_municipality_summary(
                 total_rows += price_stats.count
                 _collect_dates(sub, cfg_p.get("date_col"), ycol)
 
-    # 2. Yield records
     if "yield" in muni_tables:
         cfg_y = muni_tables["yield"]
         sub = extract_municipality_records(cfg_y["df"], cfg_y["muni_col"], cid)
@@ -270,7 +257,6 @@ def get_municipality_summary(
                 total_rows += yield_stats.count
                 _collect_dates(sub, cfg_y.get("date_col"), ycol_y)
 
-    # 3. Production cost records (only populate cost categories actually present)
     if "cost" in muni_tables:
         cfg_c = muni_tables["cost"]
         sub = extract_municipality_records(cfg_c["df"], cfg_c["muni_col"], cid)
@@ -291,7 +277,6 @@ def get_municipality_summary(
                         max_cost_rows = max(max_cost_rows, st_c.count)
             total_rows += max_cost_rows
 
-    # Observation period string
     if years_found:
         y_min, y_max = min(years_found), max(years_found)
         obs_period = f"{y_min}" if y_min == y_max else f"{y_min}–{y_max}"
@@ -343,7 +328,6 @@ def get_municipality_summary(
         missing_years=missing_years,
     )
 
-
 def _interpolate_hex(c1: str, c2: str, t: float) -> str:
     """Linearly interpolate between two hex colors for t in [0, 1]."""
     t = max(0.0, min(1.0, float(t)))
@@ -354,15 +338,12 @@ def _interpolate_hex(c1: str, c2: str, t: float) -> str:
     b = int(round(b1 + (b2 - b1) * t))
     return f"#{r:02X}{g:02X}{b:02X}"
 
-
 NO_DATA_COLOR = "#C8C4B8"
 DEFAULT_MUNI_COLOR = "#2B5B38"
 
-# Clear, accessible 3-tier semantic palette
-TIER_GREEN = "#1F6E43"   # Favorable (High Price/Yield, or Low Cost/Risk)
-TIER_AMBER = "#D89B28"   # Medium / Moderate
-TIER_RED = "#C0564B"     # Unfavorable (Low Price/Yield, or High Cost/Risk)
-
+TIER_GREEN = "#1F6E43"
+TIER_AMBER = "#D89B28"
+TIER_RED = "#C0564B"
 
 def _format_map_val(val: float, unit: str) -> str:
     if unit == "% Loss Risk":
@@ -370,7 +351,6 @@ def _format_map_val(val: float, unit: str) -> str:
     if "PHP" in unit:
         return f"₱{val:,.2f}"
     return f"{val:,.1f} {unit}".strip()
-
 
 def compute_map_choropleth(
     mode: str,
@@ -463,11 +443,9 @@ def compute_map_choropleth(
     v_max = max(valid_vals) if valid_vals else None
     v_mean = float(np.mean(valid_vals)) if valid_vals else None
 
-    # Compute tertile cutoffs for Low / Medium / High classification
     q33 = float(np.percentile(valid_vals, 33.333)) if len(valid_vals) >= 3 else (v_min if v_min is not None else None)
     q67 = float(np.percentile(valid_vals, 66.667)) if len(valid_vals) >= 3 else (v_max if v_max is not None else None)
 
-    # Rank municipalities (1 = highest value)
     sorted_desc = sorted(valid_items, key=lambda kv: kv[1], reverse=True)
     ranks: Dict[str, Optional[int]] = {mid: None for mid in MUNICIPALITY_REGISTRY}
     for idx_r, (mid, _) in enumerate(sorted_desc, start=1):
@@ -570,7 +548,6 @@ def compute_map_choropleth(
         },
         "summaries": summaries,
     }
-
 
 def apply_municipality_data_to_config(
     summary: MunicipalitySummary,
@@ -681,7 +658,6 @@ def apply_municipality_data_to_config(
             populated.append(f"Total Production Cost (n={c_st.count}, mean=₱{c_st.mean:,.2f})")
 
     return config, populated
-
 
 def get_price_pool(
     muni_tables: Optional[Dict[str, Dict[str, Any]]],

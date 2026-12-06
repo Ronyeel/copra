@@ -19,9 +19,7 @@ import pandas as pd
 
 from core.simulation import SimulationConfig, run_monte_carlo_simulation
 
-
 DEFAULT_CONVERGENCE_SIZES = [1_000, 5_000, 10_000, 25_000, 50_000]
-
 
 @dataclass
 class ConvergenceAssessment:
@@ -32,7 +30,6 @@ class ConvergenceAssessment:
     is_converged: bool
     summary_text: str
     methodological_caution: str
-
 
 def run_convergence_analysis(
     base_config: SimulationConfig,
@@ -53,8 +50,6 @@ def run_convergence_analysis(
     else:
         sizes = sorted(set(int(s) for s in iteration_sizes if s >= 1_000))
 
-    # Execute ONE master simulation at max(sizes) and evaluate prefix checkpoints
-    # (common random stream: ~2x faster and statistically smoother convergence diagnostics).
     max_n = sizes[-1]
     master_cfg = deepcopy(base_config)
     master_cfg.n_iterations = max_n

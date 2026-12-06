@@ -131,7 +131,7 @@ flowchart LR
 | Plotly.js | Interactive browser charts (loaded via CDN in `web/index.html`) | `2.35.2` |
 | MapLibre GL JS | 3D municipal choropleth map (loaded via CDN in `web/index.html`) | `4.7.1` |
 
-*(Note: Matplotlib is optionally used by `utils/export_pdf.py` if installed in the environment; otherwise ReportLab falls back to built-in vector bar charts.)*
+*(Note: Matplotlib is optionally used by `exports/pdf_exporter.py` if installed in the environment; otherwise ReportLab falls back to built-in vector bar charts.)*
 
 ---
 
@@ -171,7 +171,6 @@ flowchart LR
    ```
 5. **Configure Environment Variables (Optional):**
    - By default, [`server.py`](server.py) serves on `127.0.0.1` port `3000`. Set the `PORT` environment variable only if you need a different port.
-   - *(Note: `.env.example` contains legacy port `8501` and Streamlit flags from an earlier iteration and is not read by `server.py`.)*
 6. **Confirm Required Data Files:** Verify that [`COPRION_Municipal_Copra_Prices_2016_2025.xlsx`](COPRION_Municipal_Copra_Prices_2016_2025.xlsx) is in the project root and [`data/camarines_norte_municipalities.geojson`](data/camarines_norte_municipalities.geojson) is in `data/`.
 7. **Start the Application:**
    ```bash
@@ -292,7 +291,7 @@ copra/
 ├── exports/
 │   ├── csv_exporter.py                 # Raw iteration and statistical summary CSV writers
 │   ├── excel_exporter.py               # Formatted 8-worksheet .xlsx workbook builder
-│   └── pdf_exporter.py                 # Wrapper for ReportLab PDF report generation
+│   └── pdf_exporter.py                 # ReportLab + Matplotlib/vector PDF generator
 ├── services/
 │   ├── analysis_service.py             # Cached scenario, sensitivity, convergence, verification helpers
 │   ├── data_service.py                 # Upload inspection, wide-to-long unpivoting, validation
@@ -301,7 +300,6 @@ copra/
 ├── tests/
 │   └── test_architecture_workflow.py   # End-to-end math, import, service, API, and export tests
 ├── utils/
-│   ├── export_pdf.py                   # ReportLab + Matplotlib/vector PDF generator
 │   └── formatting.py                   # PHP, percentage, and number formatters
 ├── web/
 │   ├── app.js                          # Client state, presets, MapLibre map, import & analysis UI

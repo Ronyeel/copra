@@ -47,7 +47,6 @@ from services.export_service import (
 from services.simulation_service import execute_simulation
 from server import _build_chart_payload
 
-
 def test_mathematical_model_exact_equations() -> None:
     gr = compute_gross_revenue(np.array([300.0]), np.array([60.0]))
     c = compute_total_production_cost(
@@ -63,7 +62,6 @@ def test_mathematical_model_exact_equations() -> None:
     assert float(ni[0]) == 6_000.0
     assert run_mathematical_verification().passed is True
 
-
 def test_monte_carlo_reproducibility_and_loss_probability() -> None:
     cfg = SimulationConfig(n_iterations=2_000, seed=42)
     r1 = run_monte_carlo_simulation(cfg)
@@ -74,7 +72,6 @@ def test_monte_carlo_reproducibility_and_loss_probability() -> None:
     expected_loss_prob = float(np.sum(ni < 0.0) / len(ni))
     assert abs(r1.stats.prob_loss - expected_loss_prob) < 1e-12
 
-
 def test_csv_and_excel_import_preserves_missing_and_connects_to_map() -> None:
     raw_df = pd.DataFrame(
         {
@@ -84,12 +81,10 @@ def test_csv_and_excel_import_preserves_missing_and_connects_to_map() -> None:
         }
     )
 
-    # 1. CSV round-trip
     csv_bytes = raw_df.to_csv(index=False).encode("utf-8")
     parsed_csv, err_csv = parse_uploaded_file(csv_bytes, "prices.csv")
     assert err_csv is None and parsed_csv is not None
 
-    # 2. Excel (.xlsx) round-trip
     xl_buf = BytesIO()
     raw_df.to_excel(xl_buf, index=False, engine="openpyxl")
     parsed_xl, err_xl = parse_uploaded_file(xl_buf.getvalue(), "prices.xlsx")
@@ -98,7 +93,6 @@ def test_csv_and_excel_import_preserves_missing_and_connects_to_map() -> None:
     mapping = {"municipality": "Municipality", "year": "Year", "price": "Copra_Price"}
     report = validate_agricultural_import(parsed_xl, mapping, require_municipality=True)
 
-    # Daet 2023 (48.5) and Labo 2024 (51.0) are valid; Daet 2024 (blank), UnknownTown, Vinzons (invalid text) rejected
     assert report.is_valid
     assert report.valid_rows == 2
     assert report.rejected_rows == 3
@@ -106,7 +100,6 @@ def test_csv_and_excel_import_preserves_missing_and_connects_to_map() -> None:
     assert "Copra_Price" in report.invalid_numeric_counts
     assert "UnknownTown" in report.unmatched_municipalities
 
-    # Commit to mock session_state and verify Municipality Explorer connection
     state: dict = {}
     meta = DatasetMetadata(
         dataset_name="Test Municipal Prices",
@@ -121,7 +114,6 @@ def test_csv_and_excel_import_preserves_missing_and_connects_to_map() -> None:
     daet_summary = get_municipality_details(state, "daet")
     assert daet_summary.price is not None
     assert abs(daet_summary.price.mean - 48.5) < 1e-9
-    # Importing price alone must NOT fabricate yield or cost observations
     assert daet_summary.yield_kg is None
     assert len(daet_summary.costs) == 0
 
@@ -130,7 +122,6 @@ def test_csv_and_excel_import_preserves_missing_and_connects_to_map() -> None:
     populated = transfer_municipality_to_config(state, daet_summary, cfg)
     assert any("Price" in p for p in populated)
     assert cfg.yield_dist == orig_yield
-
 
 def test_full_service_visualization_and_export_workflow() -> None:
     state: dict = {}
@@ -142,7 +133,6 @@ def test_full_service_visualization_and_export_workflow() -> None:
     assert cached2 is True
     assert res1.simulation_id == res2.simulation_id
 
-    # Analyses
     scen_df = run_or_get_scenarios(state, res1, include_all_six=False)
     assert len(scen_df) >= 3
     base_mean, tor_df, corr_df = run_or_get_sensitivity(state, res1, swing_pct=20.0)
@@ -150,14 +140,12 @@ def test_full_service_visualization_and_export_workflow() -> None:
     conv = run_or_get_convergence(state, res1, tolerance_pct=0.50, include_100k=False)
     assert len(conv.table) >= 2
 
-    # Web chart payload (histogram, KDE, running mean, CDF, scatter, 2D density)
     chart_payload = _build_chart_payload(res1)
     assert len(chart_payload["histogram"]["centers"]) >= 10
     assert len(chart_payload["running_mean"]["mean"]) >= 5
     assert len(chart_payload["scatter"]["gr"]) >= 100
     assert len(chart_payload["scatter"]["density2d"]["z"]) >= 10
 
-    # Read-only exports
     raw_csv = build_raw_csv(res1)
     sum_csv = build_summary_csv(res1)
     xl_bytes = build_excel_workbook(state, res1)
@@ -168,9 +156,7 @@ def test_full_service_visualization_and_export_workflow() -> None:
     assert xl_bytes[:2] == b"PK"
     assert pdf_bytes[:4] == b"%PDF"
 
-
 def test_study_parametric_baseline_and_empirical_benchmarks() -> None:
-    # Default SimulationConfig matches Paper Section III parametric run (seed=42, N=10,000)
     cfg = SimulationConfig()
     res = run_monte_carlo_simulation(cfg)
     assert abs(res.stats.mean - 4297.44) < 1.0
@@ -189,7 +175,6 @@ def test_study_parametric_baseline_and_empirical_benchmarks() -> None:
     assert len(yc_df) == 6
     pool_df = run_pool_sensitivity(tbl["df"], n_iterations=1_000, seed=42)
     assert len(pool_df) == 6
-
 
 def test_server_api_endpoints_end_to_end() -> None:
     import asyncio
@@ -238,7 +223,6 @@ def test_server_api_endpoints_end_to_end() -> None:
     assert st["has_price_pool"] is True
     assert len(st["municipalities"]) == 12
 
-    # Run default study simulation with empirical pool
     c_sim, b_sim = _call_asgi(
         "POST",
         "/api/simulate",
@@ -267,14 +251,12 @@ def test_server_api_endpoints_end_to_end() -> None:
     assert c_fit == 200
     assert len(json.loads(b_fit)["candidates"]) >= 1
 
-    # Map endpoints
     assert _call_asgi("GET", "/api/map/data?mode=Copra%20Price")[0] == 200
     assert _call_asgi("GET", "/api/map/municipality/daet")[0] == 200
     c_use, b_use = _call_asgi("POST", "/api/map/use-for-sim", {"muni_id": "daet"})
     assert c_use == 200
     assert json.loads(b_use)["config"]["price_dist"]["params"]["pool"] == "muni:daet"
 
-    # Exports
     assert _call_asgi("GET", "/api/export/excel")[0] == 200
     assert _call_asgi("GET", "/api/export/pdf")[0] == 200
     assert _call_asgi("GET", "/api/export/csv")[0] == 200

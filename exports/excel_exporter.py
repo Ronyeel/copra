@@ -24,7 +24,6 @@ from core.convergence import ConvergenceAssessment
 from core.simulation import SimulationResult
 from core.validation import MathematicalVerificationResult
 
-
 HEADER_FILL = PatternFill(start_color="1B4332", end_color="1B4332", fill_type="solid")
 HEADER_FONT = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
 TITLE_FONT = Font(name="Calibri", size=13, bold=True, color="1B4332")
@@ -44,14 +43,12 @@ ITEMIZED_COST_COLS = [
     "Simulated Other Costs",
 ]
 
-
 def get_exportable_raw_df(sim_result: SimulationResult) -> pd.DataFrame:
     """Return raw simulation DataFrame with only applicable cost columns (no fabricated breakdowns)."""
     df = sim_result.dataframe
     if sim_result.config.cost_mode == "total":
         return df.drop(columns=[c for c in ITEMIZED_COST_COLS if c in df.columns])
     return df
-
 
 def _write_styled_table(
     ws,
@@ -118,7 +115,6 @@ def _write_styled_table(
 
     return last_row + 2
 
-
 def _write_metric_unit_table(ws, df: pd.DataFrame, start_row: int = 4) -> None:
     """Write a (Metric, Value, Unit) table with PHP and percentage formatting."""
     headers = ["Metric", "Value", "Unit"]
@@ -145,7 +141,6 @@ def _write_metric_unit_table(ws, df: pd.DataFrame, start_row: int = 4) -> None:
     ws.column_dimensions["B"].width = 22
     ws.column_dimensions["C"].width = 18
 
-
 def export_simulation_excel(
     sim_result: SimulationResult,
     datasets: Optional[Dict[str, Any]] = None,
@@ -165,7 +160,6 @@ def export_simulation_excel(
     cfg = sim_result.config
     st = sim_result.stats
 
-    # 1. Simulation Summary
     ws_sum = wb.active
     ws_sum.title = "Simulation Summary"
     ws_sum["A1"] = "COPRA RISK ANALYTICS — MONTE CARLO SIMULATION SUMMARY"
@@ -218,7 +212,6 @@ def export_simulation_excel(
     ws_sum.column_dimensions["B"].width = 36
     ws_sum.column_dimensions["C"].width = 24
 
-    # 2. Input Parameters
     ws_inp = wb.create_sheet("Input Parameters")
     ws_inp["A1"] = "INPUT PROBABILITY DISTRIBUTIONS"
     ws_inp["A1"].font = TITLE_FONT
@@ -237,7 +230,6 @@ def export_simulation_excel(
         )
     _write_styled_table(ws_inp, pd.DataFrame(inp_rows), start_row=4)
 
-    # 3. Raw Simulation Results (applicable cost columns only)
     ws_raw = wb.create_sheet("Raw Simulation Results")
     ws_raw["A1"] = f"RAW SIMULATION RESULTS (ID={sim_result.simulation_id}, Seed={cfg.seed}, N={cfg.n_iterations:,})"
     ws_raw["A1"].font = TITLE_FONT
@@ -272,7 +264,6 @@ def export_simulation_excel(
         freeze_header=True,
     )
 
-    # 4. Descriptive Statistics
     ws_desc = wb.create_sheet("Descriptive Statistics")
     ws_desc["A1"] = "DESCRIPTIVE STATISTICS — SIMULATED NET INCOME"
     ws_desc["A1"].font = TITLE_FONT
@@ -280,7 +271,6 @@ def export_simulation_excel(
     ws_desc["A2"].font = SUBTITLE_FONT
     _write_metric_unit_table(ws_desc, st.to_descriptive_table(), start_row=4)
 
-    # 5. Financial Risk Metrics
     ws_risk = wb.create_sheet("Financial Risk Metrics")
     ws_risk["A1"] = "FINANCIAL RISK & SIMULATION RELIABILITY METRICS"
     ws_risk["A1"].font = TITLE_FONT
@@ -291,7 +281,6 @@ def export_simulation_excel(
     ws_risk["A2"].font = SUBTITLE_FONT
     _write_metric_unit_table(ws_risk, st.to_risk_table(), start_row=4)
 
-    # 6. Scenario Analysis
     ws_scen = wb.create_sheet("Scenario Analysis")
     ws_scen["A1"] = "SCENARIO ANALYSIS"
     ws_scen["A1"].font = TITLE_FONT
@@ -303,7 +292,6 @@ def export_simulation_excel(
         pct_cols={"Probability of Financial Loss"},
     )
 
-    # 7. Sensitivity Analysis
     ws_sens = wb.create_sheet("Sensitivity Analysis")
     ws_sens["A1"] = "SENSITIVITY & CORRELATION ANALYSIS"
     ws_sens["A1"].font = TITLE_FONT
@@ -336,7 +324,6 @@ def export_simulation_excel(
             freeze_header=False,
         )
 
-    # 8. Convergence Analysis
     ws_conv = wb.create_sheet("Convergence Analysis")
     ws_conv["A1"] = "CONVERGENCE ANALYSIS (NUMERICAL STABILITY)"
     ws_conv["A1"].font = TITLE_FONT

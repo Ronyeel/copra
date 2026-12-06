@@ -11,14 +11,11 @@ from exports.excel_exporter import export_simulation_excel
 from exports.pdf_exporter import generate_pdf_report
 from services.analysis_service import get_verification_bundle
 
-
 def build_raw_csv(sim_res: SimulationResult) -> bytes:
     return export_raw_csv(sim_res)
 
-
 def build_summary_csv(sim_res: SimulationResult) -> bytes:
     return export_statistics_csv(sim_res)
-
 
 def build_excel_workbook(session_state: Any, sim_res: SimulationResult) -> bytes:
     if (
@@ -48,7 +45,6 @@ def build_excel_workbook(session_state: Any, sim_res: SimulationResult) -> bytes
     session_state["excel_report_bytes"] = data
     session_state["excel_report_sim_id"] = sim_res.simulation_id
     return data
-
 
 def build_pdf_report(session_state: Any, sim_res: SimulationResult) -> bytes:
     if (

@@ -26,7 +26,6 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Top Forest-Green Header & Navigation */
 .site-header {
   background: var(--forest);
   border-bottom: 3px solid var(--gold);
@@ -89,7 +88,6 @@ html, body {
   border-bottom-color: var(--gold);
 }
 
-/* Main Centered Container */
 .container {
   max-width: 1160px;
   margin: 0 auto;
@@ -119,7 +117,6 @@ html, body {
   font-size: 0.9rem;
 }
 
-/* Sub-navigation Pills */
 .subtabs {
   display: flex;
   flex-wrap: wrap;
@@ -151,7 +148,6 @@ html, body {
   font-weight: 600;
 }
 
-/* Panels & Grids */
 .panel {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -268,7 +264,6 @@ html, body {
   min-width: 0;
 }
 
-/* Metric Tiles */
 .metric {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -302,7 +297,6 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Form Controls */
 .field { margin-bottom: 0.7rem; }
 
 .field label {
@@ -340,7 +334,6 @@ html, body {
 
 .row-inline > .field { flex: 1 1 110px; min-width: 0; }
 
-/* Buttons */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -483,7 +476,6 @@ html, body {
   color: #B84A42;
 }
 
-/* Notices & Tables */
 .notice {
   background: var(--panel);
   border: 1px solid var(--border);
@@ -540,7 +532,6 @@ td {
 
 tr:nth-child(even) td { background: #FCF9F2; }
 
-/* Charts & Map */
 .chart-box {
   background: #FFFFFF;
   border: 1px solid var(--border);
@@ -627,7 +618,6 @@ tr:nth-child(even) td { background: #FCF9F2; }
   background: #F6F4EE;
 }
 
-/* Full-Screen Chart Inspection Modal */
 .chart-modal {
   position: fixed;
   inset: 0;
@@ -853,8 +843,6 @@ details summary {
   margin-bottom: 0.5rem;
 }
 
-/* Responsive Breakpoints */
-/* Crisp, slightly bolder Plotly SVG labels for readability */
 .js-plotly-plot .xtick text,
 .js-plotly-plot .ytick text,
 .js-plotly-plot .legendtext {

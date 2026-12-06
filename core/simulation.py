@@ -1,8 +1,4 @@
-"""Vectorized Monte Carlo Simulation Engine for Copra Risk Analytics.
-
-Decoupled from Streamlit so it can be tested, reused in batch experiments,
-convergence testing, scenario analysis, and sensitivity analysis.
-"""
+"""Vectorized Monte Carlo Simulation Engine for Copra Risk Analytics."""
 
 from __future__ import annotations
 
@@ -10,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 import hashlib
 import json
-from typing import Callable, Dict, List, Literal, Optional
+from typing import Callable, List, Literal, Optional
 import time
 import numpy as np
 import pandas as pd
@@ -24,12 +20,10 @@ from core.mathematical_model import (
 )
 from core.statistics import SimulationStatistics, compute_simulation_statistics
 
-
 MIN_ITERATIONS = 1_000
 MAX_ITERATIONS = 1_000_000
 DEFAULT_ITERATIONS = 10_000
 DEFAULT_SEED = 42
-
 
 @dataclass
 class FarmConfiguration:
@@ -47,7 +41,6 @@ class FarmConfiguration:
         "Camarines Norte reference farm configuration based on PCA consultations "
         "and 2016–2025 municipal farmgate price records (conditional on stated assumptions)."
     )
-
 
 @dataclass
 class SimulationConfig:
@@ -144,7 +137,6 @@ class SimulationConfig:
         )
     )
     use_copula: bool = False
-    # 3x3 correlation matrix for (Yield, Price, Cost) used ONLY when use_copula=True
     copula_corr: Optional[List[List[float]]] = None
     confidence_level: float = 0.95
 
@@ -182,7 +174,6 @@ class SimulationConfig:
             specs.append(self.total_cost_dist)
         return specs
 
-
 @dataclass
 class SimulationResult:
     """Complete output of a Monte Carlo simulation experiment."""
@@ -194,7 +185,6 @@ class SimulationResult:
     runtime_seconds: float
     dependence_note: str
     simulation_id: str = ""
-
 
 def validate_simulation_config(config: SimulationConfig) -> List[str]:
     """Validate all simulation parameters before execution."""
@@ -238,7 +228,6 @@ def validate_simulation_config(config: SimulationConfig) -> List[str]:
 
     return errors
 
-
 def _generate_gaussian_copula_uniforms(
     n: int,
     corr_matrix: np.ndarray,
@@ -249,7 +238,6 @@ def _generate_gaussian_copula_uniforms(
     z = rng.standard_normal(size=(n, 3))
     correlated_z = z @ chol.T
     return stats.norm.cdf(correlated_z)
-
 
 def run_monte_carlo_simulation(
     config: SimulationConfig,
@@ -277,7 +265,6 @@ def run_monte_carlo_simulation(
     rng = np.random.default_rng(config.seed)
     n = config.n_iterations
 
-    # Single vectorized pass up to 250k iterations; chunk only for very large runs
     chunk_size = 250_000 if n > 250_000 else n
     n_chunks = int(np.ceil(n / chunk_size))
 

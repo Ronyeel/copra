@@ -10,7 +10,7 @@ Implements all four verification/validation pillars from the research paper:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 import numpy as np
 import pandas as pd
 from scipy import stats
@@ -23,13 +23,11 @@ from core.simulation import (
     validate_simulation_config,
 )
 
-
 UNAVAILABLE_EMPIRICAL_STATEMENT = (
     "Empirical validation could not be conducted due to insufficient independent "
     "farm-level income observations. The model was evaluated through computational "
     "verification, input assessment, sensitivity analysis, and numerical convergence testing."
 )
-
 
 @dataclass
 class MathematicalVerificationResult:
@@ -44,7 +42,6 @@ class MathematicalVerificationResult:
     computed_net_income: float
     passed: bool
     message: str
-
 
 def run_mathematical_verification() -> MathematicalVerificationResult:
     """Execute the paper's known analytical test case:
@@ -82,7 +79,6 @@ def run_mathematical_verification() -> MathematicalVerificationResult:
         message=msg,
     )
 
-
 def run_input_validation_checks(config: SimulationConfig) -> pd.DataFrame:
     """Run structured input validation checks on a SimulationConfig."""
     errors = validate_simulation_config(config)
@@ -119,7 +115,6 @@ def run_input_validation_checks(config: SimulationConfig) -> pd.DataFrame:
             for name, ok, detail in checks
         ]
     )
-
 
 def run_computational_verification(config: SimulationConfig) -> pd.DataFrame:
     """Execute automated computational verification checks on the simulation engine."""
@@ -165,7 +160,6 @@ def run_computational_verification(config: SimulationConfig) -> pd.DataFrame:
             for name, ok, detail in checks
         ]
     )
-
 
 def run_empirical_validation(
     sim_result: SimulationResult,

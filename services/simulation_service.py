@@ -12,7 +12,6 @@ from core.simulation import (
 )
 from data.municipality_data import normalize_municipality_id
 
-
 def _invalidate_dependent_caches(session_state: Any) -> None:
     for key in (
         "scenario_df",
@@ -23,11 +22,9 @@ def _invalidate_dependent_caches(session_state: Any) -> None:
     ):
         session_state.pop(key, None)
 
-
 def validate_config(cfg: SimulationConfig) -> List[str]:
     """Validate all simulation parameters before execution."""
     return validate_simulation_config(cfg)
-
 
 def execute_simulation(
     session_state: Any,

@@ -29,7 +29,6 @@
   </header>
 
   <main class="container">
-    <!-- 1. SIMULATION & RESULTS -->
     <section id="page-simulation" class="page active">
       <div class="page-head">
         <h1>Copra Income Risk Simulator</h1>
@@ -97,7 +96,6 @@
       </div>
     </section>
 
-    <!-- 2. INPUTS & MAP -->
     <section id="page-inputs" class="page">
       <div class="page-head">
         <h1>Inputs &amp; Camarines Norte Map</h1>
@@ -109,7 +107,6 @@
         <button class="subtab-btn" data-sub="import">Import Excel / CSV</button>
       </div>
 
-      <!-- Inputs: Parameters -->
       <div id="inputs-params">
         <div class="panel">
           <h2>Quick Study Presets</h2>
@@ -237,7 +234,6 @@
         </div>
       </div>
 
-      <!-- Inputs: 3D MapLibre Map (RETAINED) -->
       <div id="inputs-map" class="hidden">
         <div class="grid-3" style="margin-bottom:0.75rem;">
           <div class="field">
@@ -287,7 +283,6 @@
         </div>
       </div>
 
-      <!-- Inputs: Excel / CSV Data Import -->
       <div id="inputs-import" class="hidden">
         <div class="panel">
           <h2>1. Choose Excel or CSV File</h2>
@@ -312,7 +307,6 @@
             <div id="imp-matched-chips" class="config-chips" style="margin-bottom:0.65rem;"></div>
             <div id="imp-val-msgs"></div>
 
-            <!-- Shown only when auto-detection needs manual column selection -->
             <div id="imp-col-fix" class="hidden" style="margin:0.7rem 0; padding:0.75rem; background:#FAF6EC; border:1px solid var(--border); border-radius:3px;">
               <div class="sub-heading" style="margin-bottom:0.5rem;">Match Columns to Continue</div>
               <div class="grid-3">
@@ -348,7 +342,6 @@
       </div>
     </section>
 
-    <!-- 3. ANALYSIS -->
     <section id="page-analysis" class="page">
       <div class="page-head">
         <h1>Detailed Risk &amp; Scenario Analysis</h1>
@@ -474,7 +467,6 @@
       </div>
     </section>
 
-    <!-- 4. EXPORT -->
     <section id="page-export" class="page">
       <div class="page-head">
         <h1>Export Results &amp; Reports</h1>
@@ -512,7 +504,6 @@
     </section>
   </main>
 
-  <!-- Full-Screen Chart Inspection Modal -->
   <div id="chart-modal" class="chart-modal hidden" onclick="if(event.target===this) CopraCharts.closeChartModal()">
     <div class="chart-modal-card">
       <div class="chart-modal-head">

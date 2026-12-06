@@ -20,11 +20,9 @@ from core.validation import (
     run_mathematical_verification,
 )
 
-
 def core_three_scenarios() -> list[ScenarioDefinition]:
     """Return the three core comparative scenarios (Baseline, Favorable, Unfavorable)."""
     all_sc = default_scenarios()
-    # default_scenarios() contains Baseline, Favorable Market & Yield, and Unfavorable scenarios
     by_name = {s.name.lower(): s for s in all_sc}
     picked: list[ScenarioDefinition] = []
     for s in all_sc:
@@ -57,7 +55,6 @@ def core_three_scenarios() -> list[ScenarioDefinition]:
         ]
     return picked
 
-
 def run_or_get_scenarios(
     session_state: Any,
     res: SimulationResult,
@@ -73,7 +70,6 @@ def run_or_get_scenarios(
     session_state["scenario_df"] = comp_df
     session_state["scenario_sim_id"] = cache_tag
     return comp_df
-
 
 def run_or_get_sensitivity(
     session_state: Any,
@@ -106,7 +102,6 @@ def run_or_get_sensitivity(
     session_state["sensitivity_sim_id"] = cache_tag
     return base_mean, tor_df, corr_df
 
-
 def run_or_get_convergence(
     session_state: Any,
     res: SimulationResult,
@@ -130,7 +125,6 @@ def run_or_get_convergence(
     session_state["convergence_tol_pct"] = tolerance_pct
     session_state["convergence_sim_id"] = cache_tag
     return conv
-
 
 def get_verification_bundle(session_state: Any, res: SimulationResult) -> Dict[str, Any]:
     """Return mathematical, input, and computational verification results."""

@@ -16,14 +16,13 @@ Important methodological notes:
 from __future__ import annotations
 
 from copy import deepcopy
-from typing import Dict, List, Tuple
+from typing import List, Tuple
 import numpy as np
 import pandas as pd
 from scipy import stats
 
 from core.scenarios import scale_distribution_spec
 from core.simulation import SimulationConfig, SimulationResult, run_monte_carlo_simulation
-
 
 def run_oat_sensitivity(
     base_config: SimulationConfig,
@@ -73,7 +72,6 @@ def run_oat_sensitivity(
                 }
             )
     return pd.DataFrame(rows)
-
 
 def compute_tornado_data(
     base_config: SimulationConfig,
@@ -142,7 +140,6 @@ def compute_tornado_data(
     df = pd.DataFrame(rows).sort_values("Total Swing", ascending=True).reset_index(drop=True)
     return base_mean, df
 
-
 def run_combined_sensitivity(
     base_config: SimulationConfig,
     yield_changes: List[float] = (-0.20, -0.10, 0.0, 0.10, 0.20),
@@ -187,7 +184,6 @@ def run_combined_sensitivity(
         pd.DataFrame(mean_grid, index=y_labels, columns=p_labels),
         pd.DataFrame(loss_grid, index=y_labels, columns=p_labels),
     )
-
 
 def compute_correlation_analysis(result: SimulationResult) -> pd.DataFrame:
     """Compute Spearman rank and Pearson correlations between simulated inputs and Net Income.

@@ -22,12 +22,11 @@ Calculates all 16 required statistical measures from the research methodology:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Tuple
+from typing import Dict
 import math
 import numpy as np
 import pandas as pd
 from scipy import stats
-
 
 @dataclass
 class SimulationStatistics:
@@ -126,7 +125,6 @@ class SimulationStatistics:
         ]
         return pd.DataFrame(rows, columns=["Metric", "Value", "Unit"])
 
-
 def compute_simulation_statistics(
     net_income: np.ndarray,
     confidence_level: float = 0.95,
@@ -156,8 +154,6 @@ def compute_simulation_statistics(
     prob_positive = float(np.mean(arr > 0.0))
     prob_breakeven = float(np.mean(arr == 0.0))
 
-    # Monte Carlo Standard Error: MCSE = Standard Deviation / sqrt(N)
-    # Distinct from outcome Standard Deviation (std_val).
     mcse = std_val / math.sqrt(n)
 
     alpha = 1.0 - confidence_level
@@ -168,7 +164,6 @@ def compute_simulation_statistics(
     ci_lower = mean_val - crit * mcse
     ci_upper = mean_val + crit * mcse
 
-    # Expected Shortfall under the lower 5% income outcomes (CVaR at alpha=0.05)
     tail_outcomes = arr[arr <= p05]
     expected_shortfall = float(np.mean(tail_outcomes)) if tail_outcomes.size > 0 else p05
 
@@ -207,7 +202,6 @@ def compute_simulation_statistics(
         mean_production_cost=mean_cost,
         breakeven_price=breakeven,
     )
-
 
 def compute_descriptive_stats(values: np.ndarray) -> Dict[str, float]:
     """Compute descriptive statistics for an uploaded historical dataset."""

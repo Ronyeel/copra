@@ -23,7 +23,6 @@ import pandas as pd
 from core.distributions import DistributionSpec
 from core.simulation import SimulationConfig, SimulationResult, run_monte_carlo_simulation
 
-
 @dataclass
 class ScenarioDefinition:
     """Configuration for a single stress or policy scenario."""
@@ -35,7 +34,6 @@ class ScenarioDefinition:
     cost_multiplier: float = 1.0
     dispersion_multiplier: float = 1.0
     is_illustrative: bool = True
-
 
 def default_scenarios() -> List[ScenarioDefinition]:
     """Return the six standard research scenarios with editable illustrative defaults."""
@@ -96,7 +94,6 @@ def default_scenarios() -> List[ScenarioDefinition]:
         ),
     ]
 
-
 def scale_distribution_spec(
     spec: DistributionSpec,
     scale_factor: float,
@@ -150,7 +147,6 @@ def scale_distribution_spec(
 
     return new_spec
 
-
 def build_scenario_config(
     base_config: SimulationConfig,
     scenario: ScenarioDefinition,
@@ -186,7 +182,6 @@ def build_scenario_config(
         )
     return cfg
 
-
 def run_scenario_analysis(
     base_config: SimulationConfig,
     scenarios: List[ScenarioDefinition],
@@ -217,7 +212,6 @@ def run_scenario_analysis(
         )
 
     return pd.DataFrame(rows), results
-
 
 def run_yield_cost_benchmarks(
     price_pool: np.ndarray,
@@ -279,7 +273,6 @@ def run_yield_cost_benchmarks(
                 }
             )
     return pd.DataFrame(rows)
-
 
 def run_pool_sensitivity(
     price_df: pd.DataFrame,
