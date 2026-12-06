@@ -20,7 +20,7 @@ from core.distributions import DistributionSpec
 from core.simulation import SimulationConfig, SimulationResult
 
 GEOJSON_PATH = Path(__file__).resolve().parent / "camarines_norte_municipalities.geojson"
-DEFAULT_PRICE_WORKBOOK = Path(__file__).resolve().parent.parent / "COPRION_Municipal_Copra_Prices_2016_2025.xlsx"
+DEFAULT_PRICE_WORKBOOK = Path(__file__).resolve().parent.parent / "Municipal_Copra_Prices_2016_2025.xlsx"
 
 @lru_cache(maxsize=1)
 def load_default_municipal_price_table() -> Optional[Dict[str, Any]]:

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: copra-risk-analytics
+    name: copra-income-risk-simulator
     runtime: python
     plan: free
     buildCommand: pip install --upgrade pip && pip install -r requirements.txt

@@ -172,7 +172,7 @@ def generate_pdf_report(
         rightMargin=0.65 * inch,
         topMargin=0.65 * inch,
         bottomMargin=0.65 * inch,
-        title="Copra Risk Analytics Research Report",
+        title="Copra Income Risk Simulator Research Report",
     )
 
     styles = getSampleStyleSheet()
@@ -228,7 +228,7 @@ def generate_pdf_report(
     st = sim_result.stats
     story = []
 
-    story.append(Paragraph("COPRA RISK ANALYTICS — RESEARCH SIMULATION REPORT", title_style))
+    story.append(Paragraph("COPRA INCOME RISK SIMULATOR — RESEARCH SIMULATION REPORT", title_style))
     story.append(
         Paragraph(
             "A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer Income Risk "

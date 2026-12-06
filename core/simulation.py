@@ -1,4 +1,4 @@
-"""Vectorized Monte Carlo Simulation Engine for Copra Risk Analytics."""
+"""Vectorized Monte Carlo Simulation Engine for Copra Income Risk Simulator."""
 
 from __future__ import annotations
 

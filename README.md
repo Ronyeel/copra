@@ -1,8 +1,10 @@
-# Copra Risk Analytics
+# Copra Income Risk Simulator
 
 **A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer Income Risk and Variability under Price and Yield Uncertainty in Camarines Norte**
 
-Copra Risk Analytics is a web-based Monte Carlo simulation tool built in Python to estimate net-income variability, break-even farmgate prices, and the probability of financial loss per harvest cycle for copra farming in Camarines Norte, Philippines. It combines historical municipal copra price records (2016–2025), consultation-informed cost and yield assumptions, interactive provincial mapping, scenario and sensitivity analysis, and exportable Excel, CSV, and PDF research outputs.
+**Repository:** https://github.com/Ronyeel/copra
+
+Copra Income Risk Simulator is a web-based Monte Carlo simulation tool built in Python to estimate net-income variability, break-even farmgate prices, and the probability of financial loss per harvest cycle for copra farming in Camarines Norte, Philippines. It combines historical municipal copra price records (2016–2025), consultation-informed cost and yield assumptions, interactive provincial mapping, scenario and sensitivity analysis, and exportable Excel, CSV, and PDF research outputs.
 
 It was developed to support agricultural researchers, students, local government planners, and Philippine Coconut Authority (PCA) personnel who need a transparent, reproducible way to evaluate farm-level income risk rather than relying only on single-point averages.
 
@@ -151,7 +153,7 @@ flowchart LR
 1. **Prerequisites:** Install Python 3.12+ (with `pip` and `venv`) and optionally Git.
 2. **Get the Project Files:** Clone the repository or extract the project archive:
    ```bash
-   git clone <repository-url>
+   git clone https://github.com/Ronyeel/copra.git
    cd copra
    ```
 3. **Create and Activate a Virtual Environment:**
@@ -171,7 +173,7 @@ flowchart LR
    ```
 5. **Configure Environment Variables (Optional):**
    - By default, [`server.py`](server.py) serves on `127.0.0.1` port `3000`. Set the `PORT` environment variable only if you need a different port.
-6. **Confirm Required Data Files:** Verify that [`COPRION_Municipal_Copra_Prices_2016_2025.xlsx`](COPRION_Municipal_Copra_Prices_2016_2025.xlsx) is in the project root and [`data/camarines_norte_municipalities.geojson`](data/camarines_norte_municipalities.geojson) is in `data/`.
+6. **Confirm Required Data Files:** Verify that [`data/camarines_norte_municipalities.geojson`](data/camarines_norte_municipalities.geojson) is in `data/`. To run empirical municipal benchmarks or map-based historical price views, place your municipal price workbook (`Municipal_Copra_Prices_2016_2025.xlsx`) in the project root or upload your `.xlsx`/`.csv` dataset in the UI via **Inputs & Map → Import Excel / CSV**.
 7. **Start the Application:**
    ```bash
    python server.py
@@ -217,7 +219,7 @@ flowchart LR
 
 | Item | Description |
 |---|---|
-| Dataset Name | `COPRION_Municipal_Copra_Prices_2016_2025.xlsx` |
+| Dataset Name | `Municipal_Copra_Prices_2016_2025.xlsx` (user-supplied / optional workbook) |
 | Original Source | Municipal copra price records compiled for Camarines Norte (PCA consultations and agricultural records; exact grade, market level, and averaging method require custodian confirmation) |
 | Coverage Period | 2016–2025 (10 annual periods) |
 | Geographic Coverage | All 12 municipalities of Camarines Norte (Basud, Capalonga, Daet, Jose Panganiban, Labo, Mercedes, Paracale, San Lorenzo Ruiz, San Vicente, Santa Elena, Talisay, Vinzons) |
@@ -261,7 +263,7 @@ Using the **Scenarios & Benchmarks → Compare 700 vs 2,800 kg & Price Pools** a
 | 2,800 | 20,000 | 7.14 | 75,906.85 | 75,846.39 | 0.00% | 0.00% |
 | 2,800 | 24,000 | 8.57 | 71,906.85 | 71,846.39 | 0.00% | 0.00% |
 
-*Important Reproducibility Note:* The manuscript discusses a complete 120-entry municipal pool (`mean = PHP 34.84/kg`, exact `700 kg / PHP 20,000` mean `PHP 4,384.56`, exact loss `34.17%`), whereas the bundled `COPRION_Municipal_Copra_Prices_2016_2025.xlsx` file preserves 3 missing entries (`n = 117`, `mean = 34.23`, `2021–2025` `n = 57`), yielding the numbers in the table above. Results are deterministic for a given dataset, `seed`, and `N` under the same NumPy `default_rng` version; changing the seed, iteration count, or dataset rows will produce different Monte Carlo sampling fluctuations.
+*Important Reproducibility Note:* The manuscript discusses a complete 120-entry municipal pool (`mean = PHP 34.84/kg`, exact `700 kg / PHP 20,000` mean `PHP 4,384.56`, exact loss `34.17%`), whereas a workbook preserving 3 missing cells (`n = 117`, `mean = 34.23`, `2021–2025` `n = 57`) yields the numbers in the table above. Results are deterministic for a given dataset, `seed`, and `N` under the same NumPy `default_rng` version; changing the seed, iteration count, or dataset rows will produce different Monte Carlo sampling fluctuations.
 
 ### 3. Deterministic Verification Check
 
@@ -306,7 +308,6 @@ copra/
 │   ├── charts.js                       # Unified Plotly chart theme, renderers, and modal zoom
 │   ├── index.html                      # Single-page web interface
 │   └── styles.css                      # Responsive layout and visual styling
-├── COPRION_Municipal_Copra_Prices_2016_2025.xlsx  # Bundled 2016-2025 municipal price workbook
 ├── pytest.ini                          # Pytest configuration
 ├── render.yaml                         # Render deployment configuration (uvicorn server:app)
 ├── requirements.txt                    # Python package requirements
@@ -333,7 +334,7 @@ copra/
 
 - **Conditional Outputs, Not Individual Forecasts:** Simulated distributions characterize possible net-income outcomes conditional on the configured distributions and cost assumptions. They do not predict an individual farmer's future earnings or represent province-wide farm-level averages.
 - **Yield Period Ambiguity:** As highlighted in the study, whether a reported `2,800 kg` yield represents annual output (`700 kg/cycle` across four cycles) or a single cycle (`2,800 kg/cycle`) shifts estimated loss probability from `~35%` to `0.00%` at `PHP 20,000` cost. Clarifying local harvest-cycle accounting requires field confirmation.
-- **Municipal Price Sheet Confirmation:** The bundled `COPRION_Municipal_Copra_Prices_2016_2025.xlsx` dataset marks `unit` as `unspecified` and contains 3 missing cells (`n = 117` of `120`). Custodian verification of copra grade, market level, and averaging method is needed before treating figures as finalized empirical estimates.
+- **Municipal Price Sheet Confirmation:** Where the municipal price dataset marks `unit` as `unspecified` or contains missing cells (`n = 117` of `120`), custodian verification of copra grade, market level, and averaging method is needed before treating figures as finalized empirical estimates.
 - **Input Independence Default:** Yield, price, and production cost are sampled independently by default (`use_copula=False`) because available data do not establish empirical joint dependence.
 - **Empirical Validation Scope:** No historical farm-level net-income series is bundled with the repository; empirical validation (`KS` and `Mann–Whitney U` tests) is only active when an independent observed net-income dataset is uploaded.
 
@@ -356,6 +357,7 @@ If you use this software, its workflow, or the bundled municipal dataset in acad
 @unpublished{pineda_copra_mc_camnorte,
   author = {Pineda, Joaquin Railey and Rada, Louise James B. and Reyes, Exequiel and Victa, Ronniel S.},
   title  = {A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer Income Risk and Variability under Price and Yield Uncertainty in Camarines Norte},
+  url    = {https://github.com/Ronyeel/copra},
   note   = {College of Computing and Multimedia Studies, University of Camarines Norte, Daet, Philippines (Year, venue, and DOI to be added upon publication)}
 }
 ```

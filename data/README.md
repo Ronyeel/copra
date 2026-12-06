@@ -1,4 +1,4 @@
-# Input Data Directory — Copra Risk Analytics
+# Input Data Directory — Copra Income Risk Simulator
 
 This directory is intended for user-supplied historical datasets covering Camarines Norte copra production (preferably 2021–2025).
 

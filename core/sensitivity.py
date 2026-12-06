@@ -1,4 +1,4 @@
-"""Sensitivity Analysis module for Copra Risk Analytics.
+"""Sensitivity Analysis module for Copra Income Risk Simulator.
 
 Implements:
     A. One-at-a-time (OAT) sensitivity analysis across Copra Yield, Selling Price, and Production Costs.

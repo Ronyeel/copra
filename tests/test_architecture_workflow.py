@@ -1,4 +1,4 @@
-"""Automated Pytest Suite for Copra Risk Analytics Modular Monolithic Architecture.
+"""Automated Pytest Suite for Copra Income Risk Simulator Modular Monolithic Architecture.
 
 Verifies:
 - Mathematical model exactness (GR = Y*P, C = L+H+D+T+O, NI = GR-C)

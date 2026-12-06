@@ -1,4 +1,4 @@
-"""Scenario Analysis module for Copra Risk Analytics.
+"""Scenario Analysis module for Copra Income Risk Simulator.
 
 Implements six configurable scenarios:
     1. Typical Scenario (Baseline)

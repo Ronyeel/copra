@@ -1,4 +1,4 @@
-"""Structured 8-worksheet Excel workbook exporter for COPRION.
+"""Structured 8-worksheet Excel workbook exporter for Copra Income Risk Simulator.
 
 Generates a formatted .xlsx workbook containing:
     1. Simulation Summary
@@ -162,7 +162,7 @@ def export_simulation_excel(
 
     ws_sum = wb.active
     ws_sum.title = "Simulation Summary"
-    ws_sum["A1"] = "COPRA RISK ANALYTICS — MONTE CARLO SIMULATION SUMMARY"
+    ws_sum["A1"] = "COPRA INCOME RISK SIMULATOR — MONTE CARLO SIMULATION SUMMARY"
     ws_sum["A1"].font = TITLE_FONT
     ws_sum["A2"] = (
         "A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer "

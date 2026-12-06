@@ -1,4 +1,4 @@
-"""Lightweight Python ASGI Web Server for Copra Risk Analytics (localhost:3000).
+"""Lightweight Python ASGI Web Server for Copra Income Risk Simulator (localhost:3000).
 
 Uses Starlette + Uvicorn (pure Python backend) directly connected to core/, data/, and exports/.
 Run with:

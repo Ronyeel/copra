@@ -1,4 +1,4 @@
-"""Numerical Convergence Analysis module for Copra Risk Analytics.
+"""Numerical Convergence Analysis module for Copra Income Risk Simulator.
 
 Evaluates numerical stability of Monte Carlo estimates as the number of iterations N
 increases (e.g., 1,000; 5,000; 10,000; 25,000; 50,000; 100,000).

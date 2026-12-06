@@ -1,4 +1,4 @@
-"""Model Verification and Validation module for Copra Risk Analytics.
+"""Model Verification and Validation module for Copra Income Risk Simulator.
 
 Implements all four verification/validation pillars from the research paper:
     A. Mathematical Verification (Known deterministic test case: Y=300, P=60, C=12000 -> GR=18000, NI=6000)
