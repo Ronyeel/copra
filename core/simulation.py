@@ -62,7 +62,7 @@ class SimulationConfig:
             dist_type="fixed",
             params={"value": 700.0},
             basis="consultation",
-            notes="2,800 kg annual output divided over 4 quarterly cycles (700 kg/cycle).",
+            notes="2,800 kg output equally allocated across four annual harvest cycles (700 kg/cycle).",
             enforce_positive=False,
             unit="kg",
             source="PCA / Farmer Consultation Baseline",

@@ -322,7 +322,7 @@
   // ------------------------------------------------------------------
 
   /** A. Net Income Probability Distribution (Percentage Share + Smooth Trend Curve) */
-  function renderNetIncomeDistribution(divId, data, height = 395) {
+  function renderNetIncomeDistribution(divId, data, height = 435) {
     const h = data.charts.histogram;
     const s = data.stats;
     const usePct = Array.isArray(h.pct) && h.pct.length === h.centers.length;
@@ -402,7 +402,7 @@
       },
       {
         x: s.p05,
-        name: `Bottom 5% Cutoff (${fmtPHP(s.p05, 0)})`,
+        name: `5th Percentile P5 (${fmtPHP(s.p05, 0)})`,
         line: { color: CHART_THEME.negative, width: 1.5, dash: "dashdot" },
       },
       {
@@ -430,27 +430,28 @@
       title: "Possible Net Income Outcomes",
       xTitle: "Net Income per Cycle (₱)",
       yTitle: usePct ? "Share of Simulated Runs (%)" : "Probability Density",
-      height,
+      height: isCompact ? Math.max(height, 455) : height,
       xFormat: "php",
       yFormat: usePct ? "pct" : null,
       showLegend: true,
       showXGrid: true,
       showYGrid: true,
-      margin: { l: isCompact ? 52 : 68, r: isCompact ? 12 : 22, t: isCompact ? 108 : 94, b: 54 },
+      margin: { l: isCompact ? 52 : 68, r: isCompact ? 12 : 22, t: isCompact ? 156 : 134, b: 54 },
     });
+    layout.title.y = 0.98;
     layout.bargap = 0.04;
     if (!usePct) layout.yaxis.tickformat = ".1e";
     layout.yaxis.nticks = 5;
     layout.yaxis.range = [0, topY];
     layout.legend = {
       orientation: "h",
-      y: 1.03,
+      y: 1.02,
       yanchor: "bottom",
       x: 0,
       xanchor: "left",
-      font: { size: isCompact ? 10 : 11, weight: 500, color: CHART_THEME.text },
+      font: { size: isCompact ? 10 : 10.5, weight: 500, color: CHART_THEME.text },
       bgcolor: "rgba(255,255,255,0)",
-      tracegroupgap: 6,
+      tracegroupgap: 4,
     };
 
     plotChart(divId, traces, layout);
@@ -468,7 +469,7 @@
         fillcolor: CHART_THEME.lightGreenFill,
         line: { color: "transparent" },
         hoverinfo: "skip",
-        name: "95% Confidence Band",
+        name: "Pointwise 95% CI (+/- 1.96 MCSE)",
         x: [...rm.x, ...rm.x.slice().reverse()],
         y: [...rm.upper, ...rm.lower.slice().reverse()],
       },
@@ -483,7 +484,7 @@
         hovertemplate: configureHoverTemplate([
           "Simulation Runs: %{x:,}",
           "Running Average: ₱%{y:,.2f}",
-          "95% Range: ₱%{customdata[0]:,.2f} to ₱%{customdata[1]:,.2f}",
+          "Pointwise 95% CI: ₱%{customdata[0]:,.2f} to ₱%{customdata[1]:,.2f}",
         ]),
       },
     ];
@@ -965,7 +966,7 @@
         x: names,
         y: losses,
         marker: { color: losses.map((v) => (v > 10 ? CHART_THEME.negative : v > 2 ? CHART_THEME.gold : CHART_THEME.positive)) },
-        text: losses.map((v) => `${v.toFixed(1)}%`),
+        text: losses.map((v) => `${v.toFixed(2)}%`),
         textposition: "outside",
         textfont: { size: 11, weight: 600, color: CHART_THEME.text },
         cliponaxis: false,

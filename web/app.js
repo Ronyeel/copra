@@ -692,31 +692,6 @@ async function runConvergence() {
     const dl = r["Delta Loss Prob (pp)"] === null ? "—" : `${r["Delta Loss Prob (pp)"].toFixed(3)} pp`;
     return `<tr><td>${r["Iterations (N)"].toLocaleString()}</td><td>${fmtPHP(r["Mean Net Income"])}</td><td>${fmtPHP(r["Standard Deviation"])}</td><td>${fmtPct(r["Probability of Financial Loss"])}</td><td>±${fmtPHP(r["Monte Carlo Standard Error (MCSE)"])}</td><td>${rel}</td><td>${dl}</td></tr>`;
   }).join("")}</tbody></table>`;
-
-  const mv = data.math_verification;
-  const inChecks = data.input_checks || [];
-  const compChecks = data.comp_checks || [];
-  const inPass = inChecks.filter((c) => c.Status === "PASS").length;
-  const compPass = compChecks.filter((c) => c.Status === "PASS").length;
-
-  document.getElementById("verif-pills").innerHTML =
-    `<span class="chip"><strong>Formula Check:</strong> <span class="status-badge ${mv.passed ? "pass" : "fail"}">${mv.passed ? "PASS" : "FAIL"}</span></span>` +
-    `<span class="chip"><strong>Input Validation:</strong> <span class="status-badge ${inPass === inChecks.length ? "pass" : "fail"}">${inPass}/${inChecks.length} PASS</span></span>` +
-    `<span class="chip"><strong>Engine Checks:</strong> <span class="status-badge ${compPass === compChecks.length ? "pass" : "fail"}">${compPass}/${compChecks.length} PASS</span></span>`;
-
-  document.getElementById("verif-summary").innerHTML =
-    `<div class="notice ${mv.passed ? "ok" : "err"}"><strong>Analytical Test Case (300 kg × ₱60/kg − ₱12,000 cost = ₱6,000):</strong> ${mv.message}</div>`;
-
-  const _badge = (st) => `<span class="status-badge ${st === "PASS" ? "pass" : "fail"}">${st}</span>`;
-  document.getElementById("tbl-input-checks").innerHTML = `<table><thead><tr><th>Check</th><th>Status</th><th>Details</th></tr></thead><tbody>${inChecks.map((c) => `<tr><td>${c.Check}</td><td>${_badge(c.Status)}</td><td class="muted">${c.Details}</td></tr>`).join("")}</tbody></table>`;
-  document.getElementById("tbl-comp-checks").innerHTML = `<table><thead><tr><th>Check</th><th>Status</th><th>Details</th></tr></thead><tbody>${compChecks.map((c) => `<tr><td>${c["Verification Test"]}</td><td>${_badge(c.Status)}</td><td class="muted">${c.Details}</td></tr>`).join("")}</tbody></table>`;
-
-  const ev = data.empirical_validation || {};
-  let empHtml = `<div class="notice ${ev.performed ? "ok" : ""}"><strong>Historical Comparison:</strong> ${ev.message || data.empirical_note}</div>`;
-  if (ev.performed && ev.comparison && ev.comparison.length) {
-    empHtml += `<div class="table-wrap"><table><thead><tr><th>Metric</th><th>Observed</th><th>Simulated</th><th>Difference</th></tr></thead><tbody>${ev.comparison.map((r) => `<tr><td>${r.Metric}</td><td>${Number(r.Observed).toLocaleString(undefined, { maximumFractionDigits: 4 })}</td><td>${Number(r.Simulated).toLocaleString(undefined, { maximumFractionDigits: 4 })}</td><td>${Number(r["Difference (Sim - Obs)"]).toLocaleString(undefined, { maximumFractionDigits: 4 })}</td></tr>`).join("")}</tbody></table></div>`;
-  }
-  document.getElementById("emp-val-box").innerHTML = empHtml;
 }
 
 // ------------------------------------------------------------------
