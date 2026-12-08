@@ -1,4 +1,4 @@
-"""Agricultural Data Service — Excel/CSV import validation, metadata, and location queries.
+"""Agricultural Data Service — Excel/CSV import validation, metadata, and municipality queries.
 
 Strict research integrity rules:
 - Never silently discard invalid records (report exact imported vs. rejected counts).
@@ -25,7 +25,6 @@ from data.municipality_data import (
     get_municipality_summary,
     load_camarines_norte_geojson,
     normalize_municipality_id,
-    normalize_location_key,
 )
 
 @dataclass
@@ -152,15 +151,18 @@ def validate_agricultural_import(
 
     muni_col = column_mapping.get("municipality")
     if muni_col and muni_col in work.columns:
-        norm_ids = work[muni_col].apply(normalize_location_key)
+        norm_ids = work[muni_col].apply(normalize_municipality_id)
+        unmatched_mask = norm_ids.isna() & work[muni_col].notna() & (work[muni_col].astype(str).str.strip() != "")
         missing_muni_mask = work[muni_col].isna() | (work[muni_col].astype(str).str.strip() == "")
 
-        external = sorted({str(v).strip() for v in work.loc[~missing_muni_mask, muni_col] if normalize_municipality_id(v) is None})
-        if external:
-            report.unmatched_municipalities = external
+        if unmatched_mask.any():
+            bad_vals = sorted(set(work.loc[unmatched_mask, muni_col].astype(str).str.strip().tolist()))
+            report.unmatched_municipalities = bad_vals
             report.warnings.append(
-                f"{len(external)} imported location(s) are outside the Camarines Norte boundary map; their records remain available for inputs and summaries."
+                f"{int(unmatched_mask.sum())} row(s) contain unrecognized municipality values "
+                f"({', '.join(bad_vals[:6])}{'...' if len(bad_vals) > 6 else ''}) and will be excluded from municipal mapping."
             )
+            row_rejected = row_rejected | unmatched_mask
 
         if missing_muni_mask.any():
             report.warnings.append(f"{int(missing_muni_mask.sum())} row(s) have blank municipality values.")
@@ -168,13 +170,9 @@ def validate_agricultural_import(
                 row_rejected = row_rejected | missing_muni_mask
 
         matched_ids = sorted(set(norm_ids.dropna().tolist()))
-        labels = {}
-        for raw, key in zip(work[muni_col], norm_ids):
-            if key and key not in labels:
-                labels[key] = MUNICIPALITY_REGISTRY.get(key, {}).get("name", str(raw).strip())
-        report.matched_municipalities = [labels[k] for k in matched_ids]
+        report.matched_municipalities = [MUNICIPALITY_REGISTRY[m]["name"] for m in matched_ids if m in MUNICIPALITY_REGISTRY]
         if require_municipality and not matched_ids:
-            report.errors.append("No nonblank locations were found in the selected location column.")
+            report.errors.append("No rows matched any of the 12 Camarines Norte municipalities.")
     elif require_municipality:
         report.errors.append("A municipality column is required to connect records to the Camarines Norte map.")
 
@@ -302,7 +300,7 @@ def commit_imported_dataset(
     record = {
         "dataset_name": metadata.dataset_name or metadata.filename,
         "source": metadata.source or "User Upload",
-        "geographic_coverage": metadata.geographic_coverage or "Imported locations",
+        "geographic_coverage": metadata.geographic_coverage or "Camarines Norte",
         "observation_period": metadata.observation_period or "Not specified",
         "measurement_units": metadata.measurement_units or "As mapped",
         "notes": metadata.notes,

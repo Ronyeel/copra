@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Copra Income Risk Simulator</title>
+  <title>Copra Income Risk Simulator — Camarines Norte</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -105,12 +105,13 @@
 
     <section id="page-inputs" class="page">
       <div class="page-head">
-        <h1>Farm Inputs &amp; Location Data</h1>
-        <p>Configure farm inputs or load observed data for locations in the imported dataset.</p>
+        <h1>Inputs &amp; Camarines Norte Map</h1>
+        <p>Configure your farm inputs or load observed prices from the 3D provincial map.</p>
       </div>
       <div class="subtabs" id="inputs-subtabs">
         <button class="subtab-btn active" data-sub="params">Farm &amp; Price Inputs</button>
-        <button class="subtab-btn" data-sub="map">Location Map &amp; Data</button>
+        <button class="subtab-btn" data-sub="prices">Farmgate Price Records</button>
+        <button class="subtab-btn" data-sub="map">Camarines Norte 3D Map</button>
         <button class="subtab-btn" data-sub="import">Import Excel / CSV</button>
       </div>
 
@@ -212,7 +213,7 @@
             <div class="field"><label for="farm-id">Farm Name</label><input id="farm-id" type="text"
                 value="Reference Farm CN-01" /></div>
             <div class="field">
-              <label for="farm-location">Farm Location</label>
+              <label for="farm-location">Municipality / Province</label>
               <select id="farm-location" onchange="onFarmLocationChange()">
                 <option value="Camarines Norte" selected>Camarines Norte (Province-Wide)</option>
               </select>
@@ -235,6 +236,25 @@
         </div>
       </div>
 
+      <div id="inputs-prices" class="hidden">
+        <div class="panel">
+          <h2>Farmgate Price Records (₱/kg)</h2>
+          <p class="field-help">Add or correct observed price records. Saved records are used by the Historical Municipal Price Pool and remain available after restarting the local server. Use one row per observation; the location and year identify where and when the price was recorded.</p>
+          <div class="table-wrap" style="margin:0.65rem 0;">
+            <table class="price-record-table">
+              <thead><tr><th>Municipality / Location</th><th>Year</th><th>Farmgate Price (₱/kg)</th><th>Source / Note</th><th></th></tr></thead>
+              <tbody id="price-record-rows"></tbody>
+            </table>
+          </div>
+          <div class="btn-row">
+            <button class="btn btn-secondary" type="button" onclick="addPriceRecordRow()">Add Record</button>
+            <button class="btn btn-primary" type="button" id="btn-save-price-records" onclick="savePriceRecords()">Save Price Records</button>
+            <span id="price-record-status" class="muted" role="status"></span>
+          </div>
+          <p class="field-help" style="margin-top:0.6rem;">Manual records can include locations outside Camarines Norte and will be available to the price pool. The map continues to show only its existing Camarines Norte boundaries.</p>
+        </div>
+      </div>
+
       <div id="inputs-map" class="hidden">
         <div class="grid-3" style="margin-bottom:0.75rem;">
           <div class="field">
@@ -251,7 +271,7 @@
             </select>
           </div>
           <div class="field">
-            <label for="map-muni-select">Imported Location</label>
+            <label for="map-muni-select">Municipality</label>
             <select id="map-muni-select" onchange="onMapMunicipalityChange(this.value)"></select>
           </div>
         </div>
@@ -272,7 +292,7 @@
               <div id="muni-badges" class="muni-badges"></div>
             </div>
             <div style="border-bottom:1px solid var(--border);margin:0.45rem 0 0.7rem;"></div>
-            <div id="muni-body" class="muted">Choose a location to inspect uploaded agricultural records.</div>
+            <div id="muni-body" class="muted">Click any municipality on the 3D map to inspect its price records.</div>
             <div id="muni-trend-wrap" class="chart-box hidden" style="margin-top:0.6rem;">
               <div id="chart-muni-trend"></div>
             </div>
@@ -293,8 +313,8 @@
       <div id="inputs-import" class="hidden">
         <div class="panel">
           <h2>1. Choose Excel or CSV File</h2>
-          <p class="field-help">Upload copra price, yield, cost, or observed net-income records for any location. Use a unique
-            Location value (for example, “Town, Province”) when names repeat. Supports .xlsx, .xls, .csv, and wide year tables.</p>
+          <p class="field-help">Upload local copra price, yield, cost, or observed net-income records (supports .xlsx,
+            .xls, .csv, and Municipality × Year tables).</p>
           <div class="row-inline" style="margin-bottom:0.4rem;">
             <div class="field">
               <label for="imp-file">File</label>
@@ -319,7 +339,7 @@
               style="margin:0.7rem 0; padding:0.75rem; background:#FAF6EC; border:1px solid var(--border); border-radius:3px;">
               <div class="sub-heading" style="margin-bottom:0.5rem;">Match Columns to Continue</div>
               <div class="grid-3">
-                <div class="field"><label for="imp-col-muni">Location (Municipality / Province)</label><select id="imp-col-muni"
+                <div class="field"><label for="imp-col-muni">Municipality</label><select id="imp-col-muni"
                     onchange="previewImportedFile(true)"></select></div>
                 <div class="field"><label for="imp-col-year">Year / Period</label><select id="imp-col-year"
                     onchange="previewImportedFile(true)"></select></div>

@@ -19,3 +19,6 @@ Thumbs.db
 
 # Generated local exports
 *.tmp
+
+# Locally entered farmgate observations
+data/farmgate_price_records.json

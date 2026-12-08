@@ -448,6 +448,9 @@ html, body {
 .notice.err { border-left-color: var(--red); color: var(--red); }
 
 .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.price-record-table { min-width: 700px; }
+.price-record-table input { width: 100%; min-width: 95px; }
+.price-record-table td:last-child, .price-record-table th:last-child { width: 1%; white-space: nowrap; }
 
 .preview-scroll {
   max-height: 320px;

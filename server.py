@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional
 import base64
 import asyncio
 import math
+import json
+import os
 import numpy as np
 import pandas as pd
 from scipy.stats import gaussian_kde
@@ -58,7 +60,6 @@ from data.municipality_data import (
     load_camarines_norte_geojson,
     load_default_municipal_price_table,
     normalize_municipality_id,
-    normalize_location_key,
 )
 from exports.csv_exporter import export_raw_csv, export_statistics_csv
 from exports.excel_exporter import export_simulation_excel
@@ -76,6 +77,7 @@ from utils.formatting import format_php
 
 ROOT_DIR = Path(__file__).resolve().parent
 WEB_DIR = ROOT_DIR / "web"
+MANUAL_PRICE_FILE = ROOT_DIR / "data" / "farmgate_price_records.json"
 
 @dataclass
 class AppState:
@@ -102,6 +104,21 @@ class AppState:
             tbl = load_default_municipal_price_table()
             if tbl is not None:
                 self.muni_tables["price"] = tbl
+        if MANUAL_PRICE_FILE.exists():
+            try:
+                records = json.loads(MANUAL_PRICE_FILE.read_text(encoding="utf-8"))
+                df = pd.DataFrame(records, columns=["municipality", "year", "copra_price", "source"])
+                df["year"] = pd.to_numeric(df["year"], errors="coerce").astype("Int64")
+                df["copra_price"] = pd.to_numeric(df["copra_price"], errors="coerce")
+                if not df.empty:
+                    self.muni_tables["price"] = {
+                        "df": df, "muni_col": "municipality", "val_col": "copra_price",
+                        "year_col": "year", "date_col": "year", "source_file": "Saved Farmgate Price Records",
+                        "units": "PHP/kg",
+                    }
+            except (OSError, ValueError, TypeError, json.JSONDecodeError):
+                # Keep the bundled/imported source active if the local edit file is unreadable.
+                pass
 
 STATE = AppState()
 STATE.ensure_default_prices()
@@ -584,29 +601,11 @@ async def api_state(_: Request) -> JSONResponse:
                     {"muni_id": k, "name": v["name"], "psgc": v["psgc"]}
                     for k, v in MUNICIPALITY_REGISTRY.items()
                 ],
-                "locations": _available_locations(),
                 "has_simulation": STATE.sim_result is not None,
                 "simulation": _sim_response_payload(STATE.sim_result) if STATE.sim_result else None,
             }
         )
     )
-
-def _available_locations() -> List[Dict[str, Any]]:
-    """List Camarines Norte map locations and any other places in imported tables."""
-    found: Dict[str, Dict[str, Any]] = {
-        key: {"location_id": key, "name": value["name"], "on_boundary_map": True}
-        for key, value in MUNICIPALITY_REGISTRY.items()
-    }
-    for table in STATE.muni_tables.values():
-        df, col = table.get("df"), table.get("muni_col")
-        if not isinstance(df, pd.DataFrame) or not col or col not in df.columns:
-            continue
-        for raw in df[col].dropna().astype(str):
-            name = raw.strip()
-            key = normalize_location_key(name)
-            if key and key not in found:
-                found[key] = {"location_id": key, "name": name, "on_boundary_map": False}
-    return sorted(found.values(), key=lambda item: (not item["on_boundary_map"], item["name"].casefold()))
 
 async def api_simulate(request: Request) -> JSONResponse:
     try:
@@ -630,7 +629,7 @@ async def api_simulate(request: Request) -> JSONResponse:
             STATE.corr_df = None
             STATE.convergence = None
 
-        m_id = normalize_location_key(cfg.farm.location)
+        m_id = normalize_municipality_id(cfg.farm.location)
         if m_id:
             STATE.sim_results_by_muni[m_id] = res
 
@@ -832,7 +831,7 @@ async def api_map_municipality(request: Request) -> JSONResponse:
     muni_id = request.path_params["muni_id"]
     yr_raw = request.query_params.get("year", "")
     year_filter = int(yr_raw) if yr_raw.isdigit() else None
-    STATE.selected_muni = normalize_location_key(muni_id) or muni_id
+    STATE.selected_muni = normalize_municipality_id(muni_id) or muni_id
 
     s = get_municipality_summary(
         STATE.selected_muni,
@@ -852,7 +851,6 @@ async def api_map_municipality(request: Request) -> JSONResponse:
             {
                 "muni_id": s.muni_id,
                 "name": s.name,
-                "on_boundary_map": s.muni_id in MUNICIPALITY_REGISTRY,
                 "psgc": s.psgc,
                 "has_any_data": s.has_any_data,
                 "total_records": s.total_records,
@@ -969,6 +967,93 @@ async def api_export_pdf(_: Request) -> Response:
         headers={"Content-Disposition": f'attachment; filename="{fname}"'},
     )
 
+def _current_price_records() -> List[Dict[str, Any]]:
+    cfg = STATE.muni_tables.get("price")
+    if not cfg:
+        return []
+    df = cfg["df"]
+    muni_col, year_col, val_col = cfg.get("muni_col"), cfg.get("year_col"), cfg.get("val_col")
+    if not muni_col or not year_col or not val_col:
+        return []
+    records = []
+    for _, row in df.iterrows():
+        price = pd.to_numeric(pd.Series([row.get(val_col)]), errors="coerce").iloc[0]
+        year = pd.to_numeric(pd.Series([row.get(year_col)]), errors="coerce").iloc[0]
+        if pd.isna(price) or pd.isna(year):
+            continue
+        records.append({
+            "municipality": str(row.get(muni_col, "")).strip(),
+            "year": int(year),
+            "price": float(price),
+            "source": str(row.get("source", cfg.get("source_file", "")) or ""),
+        })
+    return records
+
+async def api_farmgate_records(_: Request) -> JSONResponse:
+    return JSONResponse(_clean_json({"records": _current_price_records()}))
+
+async def api_save_farmgate_records(request: Request) -> JSONResponse:
+    try:
+        body = await request.json()
+        raw_records = body.get("records")
+        if not isinstance(raw_records, list):
+            return JSONResponse({"error": "Price records must be supplied as a list."}, status_code=400)
+        if not raw_records:
+            return JSONResponse({"error": "Keep at least one price record. Remove unwanted rows individually, then save the remaining records."}, status_code=400)
+        records: List[Dict[str, Any]] = []
+        for index, row in enumerate(raw_records, start=1):
+            if not isinstance(row, dict):
+                return JSONResponse({"error": f"Record {index} is invalid."}, status_code=400)
+            location = str(row.get("municipality", "")).strip()
+            if not location:
+                return JSONResponse({"error": f"Record {index}: enter a municipality or location."}, status_code=400)
+            try:
+                year_value = float(row.get("year"))
+                if not math.isfinite(year_value) or not year_value.is_integer():
+                    raise ValueError("year must be a whole number")
+                year = int(year_value)
+                price = float(row.get("price"))
+            except (TypeError, ValueError):
+                return JSONResponse({"error": f"Record {index}: year and price must be numeric."}, status_code=400)
+            if year < 1900 or year > 2100:
+                return JSONResponse({"error": f"Record {index}: enter a year from 1900 to 2100."}, status_code=400)
+            if not math.isfinite(price) or price <= 0:
+                return JSONResponse({"error": f"Record {index}: price must be a positive finite value in PHP/kg."}, status_code=400)
+            records.append({
+                "municipality": location,
+                "year": year,
+                "copra_price": price,
+                "source": str(row.get("source", "")).strip(),
+            })
+        MANUAL_PRICE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = MANUAL_PRICE_FILE.with_suffix(".json.tmp")
+        temp_path.write_text(json.dumps(records, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(temp_path, MANUAL_PRICE_FILE)
+        df = pd.DataFrame(records, columns=["municipality", "year", "copra_price", "source"])
+        if not df.empty:
+            df["year"] = pd.to_numeric(df["year"], errors="raise").astype("Int64")
+            df["copra_price"] = pd.to_numeric(df["copra_price"], errors="raise")
+            STATE.muni_tables["price"] = {
+                "df": df, "muni_col": "municipality", "val_col": "copra_price",
+                "year_col": "year", "date_col": "year", "source_file": "Saved Farmgate Price Records",
+                "units": "PHP/kg",
+            }
+        else:
+            STATE.muni_tables.pop("price", None)
+        STATE.muni_data_version += 1
+        STATE.fit_cache.clear()
+        STATE.sim_result = None
+        STATE.sim_fingerprint = None
+        STATE.chart_payload_cache = None
+        STATE.chart_cache_fp = None
+        STATE.scenario_df = STATE.oat_df = STATE.tornado_df = STATE.corr_df = None
+        STATE.convergence = None
+        years = sorted({r["year"] for r in records}, reverse=True)
+        counts = {key: int(get_price_pool(STATE.muni_tables, key)[0].size) for key in ("all", "recent_2021_2025", "pre_2025", "excl_sv_2021")}
+        return JSONResponse(_clean_json({"saved": len(records), "available_years": years, "price_pool_counts": counts}))
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+
 async def api_import_preview(request: Request) -> JSONResponse:
     """Parse an uploaded .xlsx/.xls/.csv (base64), auto-unpivot wide matrices, and return preview + validation."""
     try:
@@ -1033,7 +1118,7 @@ async def api_import_preview(request: Request) -> JSONResponse:
             ycol = col_map.get("year")
             if mcol and mcol in cdf.columns:
                 cdf["_muni_name"] = cdf[mcol].map(
-                    lambda v: MUNICIPALITY_REGISTRY.get(normalize_location_key(v) or "", {}).get("name", str(v).strip())
+                    lambda v: MUNICIPALITY_REGISTRY.get(normalize_municipality_id(v) or "", {}).get("name", str(v))
                 )
             if ycol and ycol in cdf.columns:
                 yrs = pd.to_numeric(cdf[ycol], errors="coerce").dropna().astype(int)
@@ -1066,13 +1151,9 @@ async def api_import_preview(request: Request) -> JSONResponse:
             if mcol and mcol in df.columns and primary_num_key:
                 pcol = col_map[primary_num_key]
                 raw_m = df.copy()
-                raw_m["_mid"] = raw_m[mcol].map(normalize_location_key)
+                raw_m["_mid"] = raw_m[mcol].map(normalize_municipality_id)
                 raw_m["_val"] = pd.to_numeric(raw_m[pcol], errors="coerce")
-                labels: Dict[str, str] = {}
-                for raw_value, mid in zip(raw_m[mcol], raw_m["_mid"]):
-                    if mid and mid not in labels:
-                        labels[mid] = MUNICIPALITY_REGISTRY.get(mid, {}).get("name", str(raw_value).strip())
-                for mid, label in labels.items():
+                for mid, meta in MUNICIPALITY_REGISTRY.items():
                     sub_raw = raw_m[raw_m["_mid"] == mid]
                     if sub_raw.empty:
                         continue
@@ -1084,7 +1165,7 @@ async def api_import_preview(request: Request) -> JSONResponse:
                     blank_cnt = int(len(sub_raw) - len(valid_vals))
                     muni_summary.append(
                         {
-                            "municipality": label,
+                            "municipality": meta["name"],
                             "valid_count": int(len(valid_vals)),
                             "missing_count": blank_cnt,
                             "mean": float(valid_vals.mean()) if len(valid_vals) > 0 else None,
@@ -1148,7 +1229,7 @@ async def api_import_commit(request: Request) -> JSONResponse:
         meta = DatasetMetadata(
             dataset_name=str(meta_raw.get("dataset_name") or filename.rsplit(".", 1)[0]),
             source=str(meta_raw.get("source") or "User Upload"),
-            geographic_coverage=str(meta_raw.get("geographic_coverage") or "Imported locations"),
+            geographic_coverage=str(meta_raw.get("geographic_coverage") or "Camarines Norte"),
             observation_period=str(meta_raw.get("observation_period") or "Not specified"),
             measurement_units=str(meta_raw.get("measurement_units") or "PHP/kg"),
             notes=str(meta_raw.get("notes") or ""),
@@ -1173,7 +1254,6 @@ async def api_import_commit(request: Request) -> JSONResponse:
         pool_counts = {pk: int(get_price_pool(STATE.muni_tables, pk)[0].size) for pk in ("all", "recent_2021_2025", "pre_2025", "excl_sv_2021")}
         return JSONResponse(_clean_json({
             "record": rec,
-            "locations": _available_locations(),
             "available_years": years,
             "price_pool_counts": pool_counts,
             "has_yield_data": "yield" in STATE.muni_tables,
@@ -1196,6 +1276,8 @@ app = Starlette(
         Route("/api/map/data", api_map_data, methods=["GET"]),
         Route("/api/map/municipality/{muni_id}", api_map_municipality, methods=["GET"]),
         Route("/api/map/use-for-sim", api_map_use_for_sim, methods=["POST"]),
+        Route("/api/farmgate-records", api_farmgate_records, methods=["GET"]),
+        Route("/api/farmgate-records", api_save_farmgate_records, methods=["PUT"]),
         Route("/api/import/preview", api_import_preview, methods=["POST"]),
         Route("/api/import/commit", api_import_commit, methods=["POST"]),
         Route("/api/export/excel", api_export_excel, methods=["GET"]),

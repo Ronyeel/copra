@@ -11,16 +11,12 @@ const COLORS = {
 
 const fmtPHP = CopraCharts.fmtPHP;
 const fmtPct = CopraCharts.fmtPct;
-const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
-  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-}[ch]));
 
 let latestSim = null;
 let renderedViewState = { simId: null, views: new Set() };
 let analysisRanForSim = { simId: null, tabs: new Set() };
 let currentPage = "simulation";
 let currentAnalysisTab = "risk";
-let availableLocations = [];
 
 let pricePoolCounts = { all: 117, recent_2021_2025: 58, pre_2025: 107, excl_sv_2021: 116 };
 let customEmpiricalData = { yield: null, price: null, total_cost: null };
@@ -34,6 +30,7 @@ let mapHoveredId = null;
 let latestMapData = null;
 let selectedMuni = "daet";
 let muniReqSeq = 0;
+let priceRecordsLoaded = false;
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") CopraCharts.closeChartModal();
@@ -120,9 +117,101 @@ document.querySelectorAll("#inputs-subtabs .subtab-btn").forEach((btn) => {
     document.getElementById("inputs-params").classList.toggle("hidden", sub !== "params");
     document.getElementById("inputs-map").classList.toggle("hidden", sub !== "map");
     document.getElementById("inputs-import").classList.toggle("hidden", sub !== "import");
+    document.getElementById("inputs-prices").classList.toggle("hidden", sub !== "prices");
     if (sub === "map") initMapIfNeeded();
+    if (sub === "prices") loadFarmgateRecords();
   });
 });
+
+function addPriceRecordRow(record = {}) {
+  const tbody = document.getElementById("price-record-rows");
+  const tr = document.createElement("tr");
+  const fields = [
+    ["municipality", record.municipality || "", "text", "Location"],
+    ["year", record.year ?? new Date().getFullYear(), "number", "Year"],
+    ["price", record.price ?? "", "number", "PHP/kg"],
+    ["source", record.source || "", "text", "Source or note"],
+  ];
+  fields.forEach(([name, value, type, placeholder]) => {
+    const td = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = type;
+    input.dataset.field = name;
+    input.placeholder = placeholder;
+    if (name === "price") input.step = "any";
+    if (name === "year") { input.min = "1900"; input.max = "2100"; }
+    input.value = value;
+    td.appendChild(input);
+    tr.appendChild(td);
+  });
+  const action = document.createElement("td");
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "btn btn-secondary btn-sm";
+  remove.textContent = "Remove";
+  remove.addEventListener("click", () => tr.remove());
+  action.appendChild(remove);
+  tr.appendChild(action);
+  tbody.appendChild(tr);
+}
+
+async function loadFarmgateRecords(force = false) {
+  if (priceRecordsLoaded && !force) return;
+  const status = document.getElementById("price-record-status");
+  status.textContent = "Loading records…";
+  try {
+    const response = await fetch("/api/farmgate-records");
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not load price records.");
+    const tbody = document.getElementById("price-record-rows");
+    tbody.replaceChildren();
+    (data.records || []).forEach(addPriceRecordRow);
+    if (!data.records || data.records.length === 0) addPriceRecordRow();
+    priceRecordsLoaded = true;
+    status.textContent = `${(data.records || []).length.toLocaleString()} records loaded.`;
+  } catch (error) {
+    status.textContent = error.message;
+  }
+}
+
+async function savePriceRecords() {
+  const button = document.getElementById("btn-save-price-records");
+  const status = document.getElementById("price-record-status");
+  const records = Array.from(document.querySelectorAll("#price-record-rows tr")).map((tr) => {
+    const value = (name) => tr.querySelector(`[data-field="${name}"]`).value.trim();
+    return { municipality: value("municipality"), year: value("year"), price: value("price"), source: value("source") };
+  });
+  if (!records.length) {
+    status.textContent = "Add at least one record before saving.";
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Saving…";
+  try {
+    const response = await fetch("/api/farmgate-records", {
+      method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ records }),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Could not save price records.");
+    if (data.price_pool_counts) pricePoolCounts = data.price_pool_counts;
+    status.textContent = `Saved ${data.saved.toLocaleString()} records. Run a new simulation to refresh its results.`;
+    if (document.getElementById("price-type").value === "empirical") {
+      renderParamFields("price", { pool: document.getElementById("price-pool")?.value || "all" });
+    }
+    const yearSelect = document.getElementById("map-year");
+    if (yearSelect && data.available_years) {
+      const selectedYear = yearSelect.value;
+      yearSelect.innerHTML = '<option value="">All Years</option>' + data.available_years.map((year) => `<option value="${year}">${year}</option>`).join("");
+      yearSelect.value = data.available_years.includes(Number(selectedYear)) ? selectedYear : "";
+    }
+    if (mapInstance && mapReady) await refreshMapData();
+    priceRecordsLoaded = true;
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
 
 document.querySelectorAll("#analysis-subtabs .subtab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -137,6 +226,11 @@ document.querySelectorAll("#analysis-subtabs .subtab-btn").forEach((btn) => {
       tab.querySelectorAll(".js-plotly-plot").forEach((p) => Plotly.Plots.resize(p));
     }, 25);
   });
+});
+
+document.getElementById("price-record-rows")?.addEventListener("input", () => {
+  const status = document.getElementById("price-record-status");
+  if (priceRecordsLoaded) status.textContent = "Unsaved changes. Save to update the historical price pool.";
 });
 
 const DEFAULT_PARAMS = {
@@ -171,9 +265,6 @@ function _poolOptionsHTML(selectedPool = "all") {
   } else if (selectedPool === "custom" && customEmpiricalData.price) {
     opts.unshift({ v: "custom", lbl: `Transferred Records (n=${customEmpiricalData.price.length})` });
   }
-  availableLocations.filter((loc) => !loc.on_boundary_map).forEach((loc) => {
-    opts.push({ v: `location:${loc.location_id}`, lbl: `${escapeHtml(loc.name)} Imported Records` });
-  });
   return opts
     .map((o) => `<option value="${o.v}" ${o.v === selectedPool ? "selected" : ""}>${o.lbl}</option>`)
     .join("");
@@ -247,23 +338,20 @@ function _setSelectValueEnsuringOption(selectId, val) {
 function onFarmLocationChange() {
   const sel = document.getElementById("farm-location");
   const opt = sel.options[sel.selectedIndex];
-  const locationId = opt ? opt.dataset.locationId || opt.dataset.muniId || "" : "";
+  const muniId = opt ? opt.dataset.muniId || "" : "";
   const farmInput = document.getElementById("farm-id");
 
-  if (locationId) {
-    selectedMuni = locationId;
+  if (muniId) {
+    selectedMuni = muniId;
     const mapMuniSelect = document.getElementById("map-muni-select");
-    if (mapMuniSelect) mapMuniSelect.value = locationId;
-    const muniName = opt.textContent.replace(/,\s*Camarines Norte$/i, "").trim();
+    if (mapMuniSelect) mapMuniSelect.value = muniId;
+    const muniName = sel.value.replace(/,\s*Camarines Norte$/i, "").trim();
     if (!farmInput.value.trim() || farmInput.value.startsWith("Reference Farm")) {
       farmInput.value = `Reference Farm — ${muniName}`;
     }
-    if (mapInstance && mapReady) selectMunicipality(locationId);
+    if (mapInstance && mapReady) selectMunicipality(muniId);
     if (document.getElementById("price-type").value === "empirical") {
-      const pool = opt.dataset.locationId && !opt.dataset.muniId
-        ? `location:${locationId}`
-        : `muni:${locationId}`;
-      renderParamFields("price", { pool });
+      renderParamFields("price", { pool: `muni:${muniId}` });
     }
   } else {
     clearMunicipalitySelection();
@@ -272,7 +360,7 @@ function onFarmLocationChange() {
     }
     if (document.getElementById("price-type").value === "empirical") {
       const poolEl = document.getElementById("price-pool");
-      if (poolEl && (poolEl.value.startsWith("muni:") || poolEl.value.startsWith("location:"))) {
+      if (poolEl && poolEl.value.startsWith("muni:")) {
         renderParamFields("price", { pool: "all" });
       }
     }
@@ -904,21 +992,17 @@ async function selectMunicipality(muniId) {
   document.getElementById("btn-muni-go-sim").classList.add("hidden");
 
   if (!d.has_any_data) {
-    const mapNote = d.on_boundary_map ? "" : " This location has no boundary in the Camarines Norte map.";
-    document.getElementById("muni-body").innerHTML = `<div class="notice">No imported data available for ${escapeHtml(d.name)}${year ? ` (${year})` : ""}.${mapNote}</div>`;
+    document.getElementById("muni-body").innerHTML = `<div class="notice">No data available for ${d.name}${year ? ` (${year})` : ""}.</div>`;
     document.getElementById("muni-trend-wrap").classList.add("hidden");
     document.getElementById("muni-transfer-box").classList.add("hidden");
     return;
   }
 
   let html = "";
-  if (!d.on_boundary_map) {
-    html += '<div class="notice" style="margin-bottom:0.6rem;">Imported location data shown below. Boundary shading is available for Camarines Norte only; add matching GeoJSON boundary data to map other locations.</div>';
-  }
   if (d.price) {
     const ps = (latestMapData && latestMapData.provincial_stats) || {};
     let subAvg = `Median: ₱${d.price.median.toFixed(2)}`;
-    if (d.on_boundary_map && ps.mean !== null && ps.mean !== undefined && (ps.unit || "").includes("PHP")) {
+    if (ps.mean !== null && ps.mean !== undefined && (ps.unit || "").includes("PHP")) {
       const diff = d.price.mean - ps.mean;
       const sign = diff >= 0 ? "+" : "−";
       subAvg += ` · ${sign}₱${Math.abs(diff).toFixed(2)} vs. prov. avg`;
@@ -965,7 +1049,7 @@ async function useMunicipalityForSim() {
     return;
   }
   syncFormFromConfig(d.config);
-  document.getElementById("muni-transfer-msg").innerHTML = `<span style="color:var(--green);font-weight:600;">Loaded ${escapeHtml(d.municipality)} (${d.populated.map(escapeHtml).join(", ")}) into Simulation Inputs.</span>`;
+  document.getElementById("muni-transfer-msg").innerHTML = `<span style="color:var(--green);font-weight:600;">Loaded ${d.municipality} (${d.populated.join(", ")}) into Simulation Inputs.</span>`;
   document.getElementById("btn-muni-go-sim").classList.remove("hidden");
 }
 
@@ -1006,7 +1090,7 @@ function _fmtPreviewCell(key, val) {
     return fmtPHP(Number(val), 2);
   }
   if (key === "yield") return `${Number(val).toLocaleString()} kg`;
-  return escapeHtml(val);
+  return String(val);
 }
 
 function renderValidPreviewTable() {
@@ -1021,11 +1105,11 @@ function renderValidPreviewTable() {
   if (importPreviewMode === "summary" && !hasMuniSummary) importPreviewMode = "records";
 
   if (importPreviewMode === "summary" && hasMuniSummary) {
-    countEl.textContent = `${d.muni_summary.length} imported locations`;
+    countEl.textContent = `${d.muni_summary.length} Camarines Norte municipalities`;
     const isMoney = ["price", "total_cost", "farm_income"].includes(d.muni_summary[0].metric_key);
     const fmtM = (v) => v === null || v === undefined ? "—" : isMoney ? fmtPHP(v, 2) : `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
-    tblEl.innerHTML = `<table><thead><tr><th>Location</th><th>Valid Records</th><th>Blank / Skipped</th><th>Average</th><th>Range (Min – Max)</th></tr></thead><tbody>${d.muni_summary
-      .map((m) => `<tr><td><strong>${escapeHtml(m.municipality)}</strong></td><td>${m.valid_count}</td><td>${m.missing_count > 0 ? `<span style="color:var(--red);">${m.missing_count}</span>` : "0"}</td><td>${fmtM(m.mean)}</td><td>${fmtM(m.min)} – ${fmtM(m.max)}</td></tr>`)
+    tblEl.innerHTML = `<table><thead><tr><th>Municipality</th><th>Valid Records</th><th>Blank / Skipped</th><th>Average</th><th>Range (Min – Max)</th></tr></thead><tbody>${d.muni_summary
+      .map((m) => `<tr><td><strong>${m.municipality}</strong></td><td>${m.valid_count}</td><td>${m.missing_count > 0 ? `<span style="color:var(--red);">${m.missing_count}</span>` : "0"}</td><td>${fmtM(m.mean)}</td><td>${fmtM(m.min)} – ${fmtM(m.max)}</td></tr>`)
       .join("")}</tbody></table>`;
     return;
   }
@@ -1060,17 +1144,9 @@ function renderValidPreviewTable() {
 
 function _fillColSelect(elId, cols, selected) {
   const sel = document.getElementById(elId);
-  sel.replaceChildren();
-  const blank = document.createElement("option");
-  blank.value = "";
-  blank.textContent = "(Not in file)";
-  sel.appendChild(blank);
-  cols.forEach((col) => {
-    const option = document.createElement("option");
-    option.value = col;
-    option.textContent = col;
-    sel.appendChild(option);
-  });
+  sel.innerHTML = ['<option value="">(Not in file)</option>']
+    .concat(cols.map((c) => `<option value="${c}">${c}</option>`))
+    .join("");
   sel.value = selected || "";
 }
 
@@ -1157,7 +1233,7 @@ async function previewImportedFile(useCurrentMapping = false) {
   if (v.is_valid) {
     banner.className = "notice ok";
     const skipTxt = v.rejected_rows > 0 ? ` (${v.rejected_rows.toLocaleString()} blank/skipped)` : "";
-    const muniTxt = v.matched_municipalities.length > 0 ? ` across ${v.matched_municipalities.length} locations` : "";
+    const muniTxt = v.matched_municipalities.length > 0 ? ` across ${v.matched_municipalities.length} municipalities` : "";
     banner.innerHTML = `<strong>${v.valid_rows.toLocaleString()} valid records ready to import</strong>${muniTxt}${skipTxt}.`;
   } else {
     banner.className = "notice err";
@@ -1213,7 +1289,7 @@ async function commitImportedFile() {
     return;
   }
   const rec = d.record;
-  if (d.locations) updateLocationOptions(d.locations);
+  priceRecordsLoaded = false;
   if (d.price_pool_counts) pricePoolCounts = d.price_pool_counts;
   hasYieldData = Boolean(d.has_yield_data);
   hasCostData = Boolean(d.has_cost_data);
@@ -1233,46 +1309,6 @@ async function commitImportedFile() {
   if (mapInstance && mapReady) await refreshMapData();
 }
 
-function updateLocationOptions(locations) {
-  availableLocations = Array.isArray(locations) ? locations : [];
-  const farmSel = document.getElementById("farm-location");
-  const mapSel = document.getElementById("map-muni-select");
-  const farmCurrent = farmSel.value;
-  const mapCurrent = mapSel.value;
-  farmSel.replaceChildren();
-  mapSel.replaceChildren();
-
-  const province = document.createElement("option");
-  province.value = "Camarines Norte";
-  province.textContent = "Camarines Norte (Province-Wide)";
-  farmSel.appendChild(province);
-  const mapPrompt = document.createElement("option");
-  mapPrompt.value = "";
-  mapPrompt.textContent = "Select an imported location";
-  mapSel.appendChild(mapPrompt);
-
-  const cnGroup = document.createElement("optgroup");
-  cnGroup.label = "Camarines Norte (map boundaries available)";
-  const externalGroup = document.createElement("optgroup");
-  externalGroup.label = "Other imported locations (data summary; no boundary map)";
-  availableLocations.forEach((loc) => {
-    const farmOption = document.createElement("option");
-    farmOption.value = loc.on_boundary_map ? `${loc.name}, Camarines Norte` : loc.name;
-    farmOption.textContent = loc.on_boundary_map ? `${loc.name}, Camarines Norte` : loc.name;
-    farmOption.dataset.locationId = loc.location_id;
-    if (loc.on_boundary_map) farmOption.dataset.muniId = loc.location_id;
-    farmSel.appendChild(farmOption);
-
-    const mapOption = document.createElement("option");
-    mapOption.value = loc.location_id;
-    mapOption.textContent = loc.name;
-    (loc.on_boundary_map ? cnGroup : externalGroup).appendChild(mapOption);
-  });
-  mapSel.append(cnGroup, externalGroup);
-  if ([...farmSel.options].some((o) => o.value === farmCurrent)) farmSel.value = farmCurrent;
-  if ([...mapSel.options].some((o) => o.value === mapCurrent)) mapSel.value = mapCurrent;
-}
-
 async function bootstrap() {
   const r = await fetch("/api/state");
   const st = await r.json();
@@ -1282,11 +1318,15 @@ async function bootstrap() {
   hasCostData = Boolean(st.has_cost_data);
   updateMapModeOptions();
 
-  updateLocationOptions(st.locations || st.municipalities.map((m) => ({ ...m, location_id: m.muni_id, on_boundary_map: true })));
+  const locSel = document.getElementById("farm-location");
+  locSel.innerHTML = '<option value="Camarines Norte">Camarines Norte (Province-Wide)</option>' +
+    st.municipalities.map((m) => `<option value="${m.name}, Camarines Norte" data-muni-id="${m.muni_id}">${m.name}, Camarines Norte</option>`).join("");
 
   syncFormFromConfig(st.config);
 
   const muniSel = document.getElementById("map-muni-select");
+  muniSel.innerHTML = '<option value="">Select a municipality</option>' +
+    st.municipalities.map((m) => `<option value="${m.muni_id}">${m.name}</option>`).join("");
   muniSel.value = selectedMuni;
 
   const yrSel = document.getElementById("map-year");

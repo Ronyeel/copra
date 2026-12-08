@@ -1,0 +1,371 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{array,tabularx}
+\usepackage{url}
+\usepackage{textcomp}
+
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}
+  \hfill\mbox{}\par
+  \mbox{}\hfill\begin{@IEEEauthorhalign}
+}
+\makeatother
+
+\begin{document}
+\title{A Localized Python-Based Monte Carlo Simulation Model for Assessing Copra Farmer Income Risk and Variability under Price and Yield Uncertainty in Camarines Norte}
+\author{%
+\IEEEauthorblockN{Joaquin Railey Pineda}\IEEEauthorblockA{\textit{College of Computing and Multimedia Studies}\\\textit{University of Camarines Norte}\\Daet, Philippines\\iluvcats0927@gmail.com}
+\and
+\IEEEauthorblockN{Ronniel S. Victa}\IEEEauthorblockA{\textit{College of Computing and Multimedia Studies}\\\textit{University of Camarines Norte}\\Daet, Philippines\\victaaronniel73@gmail.com}
+\linebreakand
+\IEEEauthorblockN{Louise James B. Rada}\IEEEauthorblockA{\textit{College of Computing and Multimedia Studies}\\\textit{University of Camarines Norte}\\Daet, Philippines\\louiserada15@gmail.com}
+\and
+\IEEEauthorblockN{Exequiel Reyes}\IEEEauthorblockA{\textit{College of Computing and Multimedia Studies}\\\textit{University of Camarines Norte}\\Daet, Philippines\\axelmaliga@gmail.com}
+}
+\maketitle
+\begin{abstract}
+A copra cycle's income depends on the quantity sold, the farmgate price received, and production costs; averages alone do not show the chance of a loss. This study implemented a Python-based Monte Carlo model to assess conditional net-income risk for an interview-based 10-ha reference farm. The farmer reported 2,800 kg of annual output and PHP 20,000 in expenses per cycle. Dividing the annual output equally across four cycles gives a modeled average of 700 kg/cycle, not an observed cycle yield. The empirical benchmark resampled 120 PCA Camarines Norte municipality-year price records from 12 municipalities (2016--2025), holding yield at 700 kg and cost at PHP 20,000. At 10,000 iterations and seed 42, the simulated mean net income was PHP 4,296.43/cycle and the simulated loss frequency was 34.90\%; enumerating the complete price pool gives an exact mean of PHP 4,384.56/cycle and an exact loss frequency of 34.17\%. A separate exploratory Log-normal-price, Triangular-cost case produced a mean of PHP 4,297.44 and a 36.82\% loss frequency; fit diagnostics did not support any tested parametric family as adequate. Yield variation was examined through stress scenarios. Without independent farm-level net-income records, these results are conditional for the reference farm, not forecasts or population estimates.
+\end{abstract}
+\begin{IEEEkeywords}copra, farm income, Monte Carlo simulation, Python, risk assessment, uncertainty.\end{IEEEkeywords}
+\section{Introduction}
+
+In tropical countries such as the Philippines, coconut farming contributes to agricultural production and supports the livelihoods of many rural households. Copra, made from dried coconut meat, is an important raw material for coconut oil and other coconut-based products. For farmers who depend on copra, however, production does not guarantee a stable income. The amount harvested, the price received at the farmgate, and the expenses of harvesting, labor, drying, and transportation all affect what remains after each production cycle. A smaller harvest may reduce earnings despite favorable prices, while higher prices or yields may still be offset by substantial costs.
+
+These pressures are visible in the copra industry of Camarines Norte, but their consequences are experienced at the farm level. Aquino examined practices, challenges, and opportunities in copra production, trading, and processing in Labo, documenting the industry's local significance \cite{ref1}. Philippine Coconut Authority (PCA) trade statistics provide a broader view of the coconut sector \cite{ref2}, and public reporting on a proposal to strengthen the PCA's regulatory role in copra pricing reflects the policy attention surrounding farmgate prices \cite{ref3}. Together, these sources describe the industry and its market context; they do not, by themselves, explain how changing harvests, prices, and expenses combine to shape farm income.
+
+Prior research offers useful perspectives on these connected factors. Payos and Lelis applied multiple regression analysis to copra-industry revenue in Davao Oriental \cite{ref4}. Finger and El Benni discussed farm-income measurement and its implications for agricultural policy \cite{ref5}, while Aleksandrova et al. examined income stabilization in Estonia \cite{ref6}. Although these studies address different settings and questions, they highlight the importance of looking beyond a single income estimate. Historical averages can provide a starting point, but they may not reveal the range or likelihood of outcomes when yield, selling price, and production expenses vary. For copra farmers, understanding this variability matters because adverse changes can reduce earnings or result in financial loss.
+
+Monte Carlo simulation (MCS) provides a way to examine such uncertainty by repeatedly generating outcomes from specified input values or distributions. It can summarize conditional net-income outcomes through the mean, standard deviation, selected percentiles, and estimated probability of loss. IBM gives a general account of the method \cite{ref7}; Bandyopadhyay discusses its use in quantitative financial risk assessment \cite{ref8}; and Kwiatkowski presents a practical overview of implementation \cite{ref9}. Python also offers an accessible environment for simulation, as discussed by Holman and Hacherl \cite{ref10}. Still, results depend on the quality of the available data and the suitability of the input assumptions. Distribution-fit procedures require careful interpretation when their assumptions are not satisfied \cite{ref11}; therefore, simulated probabilities should be understood in light of the evidence supporting each input.
+
+In this context, the study proposes a localized, Python-based Monte Carlo simulation model for assessing copra-farmer income variability under uncertain yield and farmgate prices in Camarines Norte. It draws on consultations with PCA personnel and evaluates suitable agricultural records where available. Candidate distributions for yield and price will be assessed when sufficient comparable numerical observations exist; otherwise, documented PCA-informed ranges or explicitly labeled scenarios will be used. Production costs will likewise be represented through available records or justified assumptions. In each iteration, net income will be calculated as marketable copra yield multiplied by the selling price, less total production costs. The initial run will use 10,000 iterations, with additional iterations if convergence checks indicate insufficient numerical stability. The results will describe possible outcomes conditional on the selected inputs rather than predict an individual farmer's future earnings.
+
+Specifically, this study aims to: (1) develop a reproducible Python-based Monte Carlo model using locally relevant copra-yield, farmgate-price, and production-cost information or documented assumptions; (2) estimate possible net-income outcomes, variability, and the probability of financial loss; (3) evaluate the model through computational verification and convergence analysis, with empirical validation where suitable observations are available; and (4) examine how changes in yield, selling price, and production costs affect the simulated outcomes through scenario and sensitivity analyses. By presenting a range of conditional income outcomes, the study may inform copra farmers, agricultural planners, and local agencies considering production and market risks. These estimates will remain dependent on the available data and documented assumptions and will not be treated as exact forecasts or as representative probabilities for all copra farmers in Camarines Norte.
+
+\section{Methodology}
+
+\subsection{Research Design}
+
+An applied quantitative modeling and simulation design will be used to assess possible copra farmer net-income outcomes under yield, price, and cost uncertainty in Camarines Norte. A Python-based Monte Carlo model will use input distributions supported by suitable observations or clearly documented scenario assumptions \cite{ref8}.
+
+Information obtained through PCA consultations and available agricultural records will be evaluated separately when setting model parameters. Simulated net income will be summarized through the mean, standard deviation, selected percentiles, and proportion of loss-making outcomes. The effects of yield, selling price, and production costs will be examined through scenario and sensitivity analysis.
+
+The study will define a consistent farm-size and production-cycle basis were supported by available records; otherwise, it will use clearly identified illustrative farm scenarios. Data preparation, input assessment, simulation implementation, code verification, convergence checking, and conditional model validation will be documented.
+
+\subsection{Data Sources and Collection}
+
+The study will utilize primary consultation information and secondary agricultural records. Primary information was obtained through face-to-face meetings and email consultations with Philippine Coconut Authority (PCA) personnel in Camarines Norte. These consultations focused on copra production yields, farmgate selling prices, production costs, and the availability of relevant agricultural records. The selection of consultation participants will be documented separately from the selection of quantitative data sources, consistent with the purposive sampling discussion of Memon et al. \cite{ref14}.
+
+Secondary data will be obtained primarily from PCA records and other credible agricultural sources, prioritizing Camarines Norte records from 2021 to 2025. Older records may be considered when relevant and available. The collected data will be assessed for completeness, reliability, geographic coverage, and consistency of measurement units and production periods.
+
+The information that is gathered will be checked for completeness, trustworthiness and consistency before it is used to create the input values and the assumptions, for the Monte Carlo simulation. Any private records and personal details will be kept safe. Proper approvals and privacy protections will be used, following the Data Privacy Act of 2012 (Republic Act No. 10173).
+
+\subsection{Research Instruments}
+
+A consultation question guide, structured data collection sheet, and Python-based Monte Carlo program will serve as the research instruments. Information provided by PCA personnel in person and by email will be recorded separately from numerical observations obtained from agricultural records. The data collection sheet will document the source, unit, date or period, geographic coverage, and any assumptions associated with each input.
+
+The records will include:
+
+\begin{itemize}
+
+\item Farmgate selling price (PHP/kg);
+
+\item Copra production and available farm-level yield (kg/cycle);
+
+\item Available labor, harvesting, drying, and transport costs (PHP/cycle);
+
+\item Observation period and geographic coverage; and
+
+\item Data source, measurement units, and relevant notes.
+
+\end{itemize}
+
+Excel or CSV files will organize the records, while Pandas, NumPy, SciPy, and Matplotlib will support data cleaning, distribution assessment, simulation, and visualization. A Python Monte Carlo integration tutorial \cite{ref15} will be treated only as supplementary implementation guidance, not as evidence supporting the farm-income input distributions or empirical validity of the model.
+
+\subsection{Model Construction}
+
+The model will assess net-income variability and financial risk for a specified reference copra farm in Camarines Norte during one production cycle. It will consider marketable dried copra yield, farmgate selling price, and production costs as the primary variables. Farm size and production-cycle duration will be established using available local data; otherwise, clearly documented assumptions will be applied. Each simulation iteration will represent a possible net-income outcome for the same reference farm rather than for different individual farmers. Table I presents the input variables and their provisional probability distributions or scenario-based assumptions, subject to available evidence.
+
+\begin{figure}[!t]
+
+\centering
+
+\includegraphics[width=0.95\columnwidth]{workflow.png}
+
+\caption{Proposed Monte Carlo Simulation Workflow For copra farmer income assessment.}
+
+\label{fig:workflow}
+
+\end{figure}
+
+\begin{table}[!t]
+\caption{INPUT VARIABLES AND PROPOSED DISTRIBUTIONS}
+\label{tab:inputs}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\columnwidth}{|>{\raggedright\arraybackslash}p{0.17\columnwidth}|>{\centering\arraybackslash}p{0.10\columnwidth}|>{\centering\arraybackslash}p{0.15\columnwidth}|>{\raggedright\arraybackslash}X|}
+\textbf{Variable} & \textbf{Symbol} & \textbf{Unit} & \textbf{Proposed model / source} \\ \hline
+Copra yield & Y & kg/cycle & Triangular (provisional); farm-level records or documented consultation-based ranges \\ \hline
+Farmgate selling price & P & PHP/kg & Log-normal (provisional); available PCA price records, subject to assessment \\ \hline
+Production costs & C & PHP/cycle & Empirical distribution or documented scenarios; source to be confirmed \\ \hline
+Net income & NI & PHP/cycle & Calculated simulation output; derived from yield, price, and costs \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Mathematical Model}
+
+The mathematical model estimates copra farmgate net income for a consistently defined farm and production cycle. Gross revenue is the quantity of marketable copra sold multiplied by the corresponding farmgate selling price:
+
+\begin{equation} GR = Y \times P \end{equation}
+
+where GR is gross revenue (PHP/cycle), Y is marketable copra yield (kg/cycle), and P is the farmgate selling price (PHP/kg). Total production cost is the sum of applicable non-overlapping expenses:
+
+\begin{equation} C = L + H + D + T + O \end{equation}
+
+where C is total production cost; L, H, D, T, and O represent non-overlapping labor, harvesting, drying, transportation, and other costs (PHP/cycle). The simulator supports either itemized costs or one aggregate total cost. Because the farmer supplied only an aggregate expense, the reported analyses used total-cost mode; the itemized components in (2) were not separately simulated.
+
+Net income is obtained by deducting total production costs from gross revenue:
+
+\begin{equation} NI = Y \times P - C \end{equation}
+
+To represent uncertainty, the deterministic relationship is evaluated in each Monte Carlo iteration:
+
+\begin{equation} NI_i = Y_i \times P_i - C_i \end{equation}
+
+where $i=1,2,\ldots,N$ denotes an iteration. In the empirical benchmark, $Y_i$ was fixed at 700 kg/cycle, $P_i$ was sampled with replacement from the 120 PCA municipal prices, and $C_i$ was fixed at the selected cost level. In the parametric run, yield remained fixed while price and total cost were sampled independently from the specified Log-normal and Triangular distributions. Stress scenarios applied the stated multipliers to those inputs; they did not assign a probability distribution to yield. The reported main runs used $N=10{,}000$ and seed 42.
+
+The simulated net-income outcomes were summarized using the mean net income, standard deviation, and estimated probability of financial loss:
+
+\begin{equation} \overline{NI} = \frac{1}{N}\sum_{i=1}^{N} NI_i \end{equation}
+
+\begin{equation} s_{NI} = \sqrt{\frac{\sum_{i=1}^{N}(NI_i-\overline{NI})^2}{N-1}} \end{equation}
+
+\begin{equation} \widehat{P}(NI<0) = \frac{1}{N}\sum_{i=1}^{N}\mathbf{1}(NI_i<0) \end{equation}
+
+In (5)–(7), N is the number of iterations; NI\_i is net income in iteration i; and s\_NI is the sample standard deviation of simulated net incomes. The indicator function 1(·) equals 1 if NI\_i is negative and 0 otherwise. Standard deviation describes outcome variability, while the Monte Carlo standard error describes precision of the estimated mean. Simulated probabilities are conditional on the input data and assumptions rather than forecasts of individual income.
+
+\subsection{Input Analysis and Model Validation}
+
+The inputs were checked for completeness, valid ranges, units, and comparable time periods. The PCA file contained 120 positive municipal-year prices for 2016--2025; the two sheets contained matching records. Its price mean and sample standard deviation were PHP 34.84/kg and PHP 13.55/kg. One farmer's annual production figure was the only yield observation, so it was converted to a cycle average rather than fitted to a distribution. The farmer's PHP 20,000 expense was an aggregate value, so cost components were not estimated separately.
+
+Log-normal, Normal, Triangular, and Uniform models were assessed as candidates for the pooled price observations using information criteria and a parametric-bootstrap Kolmogorov--Smirnov procedure. All tested candidates were rejected at the 0.05 level; accordingly, the Log-normal parameterization was retained only for the exploratory parametric analysis. It was not treated as an adequate fit. No probability distribution was fitted to yield or cost.
+
+The simulator was verified using a deterministic case, reproducibility checks, domain checks, the iteration-level identity $NI_i=Y_iP_i-C_i$, and the MCSE formula. For the deterministic case, $300\times60-12{,}000=6{,}000$. Separate runs at 1,000, 10,000, and 100,000 iterations assessed numerical convergence. Empirical validation against observed net income was not conducted because no independent farm-level income series was available. This distinction between code verification and outcome validation follows Biazen et al. \cite{ref12}; the KS procedures were interpreted with the cautions described by Zeimbekakis et al. \cite{ref11}.
+
+\begin{table}[!t]
+\caption{Input Evidence and Validation Status}
+\label{tab:validation}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\columnwidth}{|>{\raggedright\arraybackslash}p{0.16\columnwidth}|>{\raggedright\arraybackslash}p{0.35\columnwidth}|>{\raggedright\arraybackslash}X|}
+\textbf{Element} & \textbf{Evidence and treatment} & \textbf{Validation status} \\ \hline
+Yield & One annual report (2,800 kg); fixed at 700 kg/cycle after equal division by four & No cycle-level yield distribution identified \\ \hline
+Price & 120 PCA municipal-year observations, interpreted as PHP/kg & Empirical pool used; no tested parametric fit accepted \\ \hline
+Cost & One aggregate reported expense of PHP 20,000/cycle & Itemized costs unavailable; tested fixed and scenario values \\ \hline
+Net income & Calculated by $NI=YP-C$; computational checks performed & No independent farm-income series for empirical validation \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Monte Carlo Simulation Procedure}
+
+Each simulation iteration represented one possible cycle for the same reference farm. The empirical price distribution was constructed by equal-weight resampling of the 120 municipal-year records. This approach follows the use of empirical input distributions in farm-level risk analysis described by Richardson et al. \cite{ref13}, but here it represents variation across selected municipal and annual records rather than across farms. Yield and benchmark cost were fixed for the empirical run; a separate parametric run sampled price and total cost independently. No dependence structure was estimated or applied.
+
+The main empirical and parametric runs used 10,000 iterations and seed 42. The parametric case used an arithmetic Log-normal price mean of PHP 34.84/kg and standard deviation of PHP 13.55/kg, and a Triangular total-cost distribution with minimum PHP 16,000, mode PHP 20,000, and maximum PHP 24,000. Six stress scenarios altered these baseline inputs according to the multipliers in Table~\ref{tab:scenarios}. Each run produced net-income summaries, including the mean, median, standard deviation, percentiles, probability of loss, break-even price, and MCSE. Separate convergence runs used 1,000, 10,000, and 100,000 iterations.
+
+The reported probabilities are conditional on the selected price pool, reference-farm inputs, and scenario settings. They are not calibrated forecasts or population estimates. Yield uncertainty was represented by deterministic stress shifts because only one annual yield figure was available; no stochastic yield distribution was estimated.
+
+\subsection{Scenario and Sensitivity Analysis}
+
+The six scenarios were defined as explicit stress settings, not probabilities estimated from observed farm records. Favorable and unfavorable cases changed yield, price, and cost together; the price-only and yield-only cases each reduced one factor by 20%; the combined case applied adverse shifts and widened price and cost dispersion. The settings were applied to the fixed-yield, Log-normal-price, Triangular-cost configuration described in Results and Discussion.
+
+\begin{table}[!t]
+\caption{Multipliers Used in the Illustrative Stress Scenarios}
+\label{tab:scenarios}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\columnwidth}{|>{\raggedright\arraybackslash}X|r|r|r|r|}
+\textbf{Scenario} & \textbf{Yield factor} & \textbf{Price factor} & \textbf{Cost factor} & \textbf{Dispersion factor} \\ \hline
+Typical & 1.00 & 1.00 & 1.00 & 1.00 \\ \hline
+Favorable & 1.15 & 1.15 & 0.90 & 1.00 \\ \hline
+Unfavorable & 0.80 & 0.80 & 1.15 & 1.00 \\ \hline
+Price sensitivity & 1.00 & 0.80 & 1.00 & 1.00 \\ \hline
+Yield sensitivity & 0.80 & 1.00 & 1.00 & 1.00 \\ \hline
+Combined uncertainty & 0.90 & 0.90 & 1.10 & 1.25 \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Study scope and limitations.}
+
+The model covers income for one production cycle of the interview-based reference farm and excludes processing and export earnings. Annual output was divided equally among four cycles because seasonal yield records were unavailable. Price resampling treats the selected municipal-year observations as equally weighted and does not model temporal dependence or farm-level price variation. Cost uncertainty is represented by a stated triangular range around one aggregate farmer-reported value, not by observed repeated expenses. Yield uncertainty is examined only through deterministic scenario shifts. No independent farm-income observations were available for empirical validation; accordingly, results are conditional and should not be interpreted as estimates for all farmers in the province.
+\section{Results and Discussion}
+\subsection{Primary Fixed-Yield Empirical Benchmark}
+For the interview-based 10-ha reference farm, the benchmark uses the farmer-reported PHP\,20,000 cycle expense and 2,800\,kg annual copra output. The annual yield is converted to 700\,kg/cycle by equal allocation across four harvest cycles. This conversion defines the simulator's cycle-level input; it does not imply that each observed harvest produced exactly 700\,kg, particularly given reported seasonal variation. The PHP\,16,000 and PHP\,24,000 cost levels are sensitivity cases around the farmer-reported PHP\,20,000 expense, not additional observed costs. Table~\ref{tab:inputs} lists triangular yield and Log-normal price as provisional candidates, subject to data assessment. The available interview provides one annual output total rather than repeated cycle-level yield observations, so it cannot identify a yield distribution; the empirical benchmark therefore fixes yield at 700 kg/cycle, with percentage changes examined separately in stress scenarios. The interview also provides an aggregate expense, not separate observations for labor, harvesting, drying, transport, and other costs. Accordingly, the fixed-cost empirical benchmark and triangular total-cost parametric case use the reported PHP 20,000 anchor as alternative representations, not as estimated farm-level distributions.
+
+As indicated in Table~\ref{tab:inputs}, a Log-normal price model was only a provisional candidate pending fit assessment. The primary empirical benchmark instead resamples the PCA Camarines Norte municipal price pool. Because the fit diagnostics do not support any tested family as an adequate fit, the Log-normal case is reported separately as an exploratory stress analysis. The price windows below prioritize the recent local records while showing the sensitivity to including older observations.
+
+\begin{table}[!htbp]
+\caption{Baseline Scenario Runs per Production Cycle (Complete 2016--2025 Pool, $n = 120$, $N = 10{,}000$, Seed = 42)}
+\label{tab:baseline_results}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{2pt}
+\begin{tabularx}{\columnwidth}{|r|r|r|r|>{\raggedleft\arraybackslash}X|r|r|}
+\hline
+\textbf{Yield} & \textbf{Cost} & \textbf{$P_{\text{BE}}$} & \textbf{Mean NI} & \textbf{P5--P95} & \textbf{MC loss} & \textbf{Exact} \\
+\textbf{kg/cycle} & \textbf{PHP} & \textbf{PHP/kg} & \textbf{PHP} & \textbf{k PHP} & \textbf{(\%)} & \textbf{(\%)} \\ \hline
+700 & 16,000 & 22.86 & 8,296.43 & 0.59 to 34.75 & 2.57 & 2.50 \\ \hline
+700 & 20,000 & 28.57 & 4,296.43 & $-$3.41 to 30.75 & 34.90 & 34.17 \\ \hline
+700 & 24,000 & 34.29 & 296.43 & $-$7.41 to 26.75 & 65.82 & 65.00 \\ \hline
+\multicolumn{7}{@{}p{\columnwidth}@{}}{\rule{0pt}{2.4ex}\scriptsize 10,000 common price draws per row (seed = 42) from the complete 2016--2025 municipal price pool ($n = 120$). Exact loss enumerates all 120 empirical entries with equal weights. The farmer-reported 2,800\,kg annual output is converted to an average 700\,kg/cycle across four cycles. The PHP\,20,000 total-cost anchor is farmer-reported; $\pm 20\%$ cost levels are sensitivity assumptions. The exact pool mean for the PHP\,20,000 benchmark is PHP\,4,384.56/cycle.}
+\end{tabularx}
+\end{table}
+
+The break-even relation $P_{\mathrm{BE}}=C/Y$ shows how the reported farm expense and the sensitivity cost levels compare with selling prices. At the 700\,kg/cycle average derived from annual production, break-even prices are PHP\,22.86, PHP\,28.57, and PHP\,34.29/kg for cycle costs of PHP\,16,000, PHP\,20,000, and PHP\,24,000, respectively. The corresponding Monte Carlo loss frequencies are 2.57\%, 34.90\%, and 65.82\%; exact pool frequencies are 2.50\%, 34.17\%, and 65.00\%. These loss frequencies are conditional on the equal annual-to-cycle allocation and historical municipal price records, and they do not imply zero or fixed risk for other farmers.
+
+Table~\ref{tab:inputs} distinguishes the empirical PCA price pool used in the primary benchmark from the exploratory Log-normal parameterization. The fit diagnostics did not support any tested parametric family as an adequate fit, so the Log-normal case is interpreted only as a stress analysis. The price-window comparisons below show sensitivity to including older municipal records.
+
+The period sensitivity in Table~\ref{tab:pool_sensitivity} shows that the selected price window affects results: the 2021--2025 records produce a higher simulated mean and lower loss frequency than the 2016--2024 records. Excluding San Vicente's 2021 record changes the full-window mean from PHP\,4,296.43 to PHP\,4,111.36/cycle and the Monte Carlo loss frequency from 34.90\% to 34.65\%. The 2016--2024 and 2021--2025 subsets are also evaluated at PHP\,24,000 cost to show cost sensitivity. Because each cost is fixed within a run, raising it by PHP\,4,000 lowers mean net income by PHP\,4,000 and leaves the standard deviation unchanged for a given price pool. These comparisons describe the selected price records and periods, not a timeless price process.
+
+\begin{table}[!htbp]
+\caption{Sensitivity Across Empirical Price Pools (700\,kg/cycle, 10,000 Trials, Seed = 42)}
+\label{tab:pool_sensitivity}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\columnwidth}{|>{\raggedright\arraybackslash}X|r|r|r|r|}
+\hline
+\textbf{Price-record pool} & \textbf{Cost} & \textbf{Mean NI} & \textbf{SD} & \textbf{MC loss} \\
+ & \textbf{(PHP/cycle)} & \textbf{(PHP/cycle)} & \textbf{(PHP/cycle)} & \textbf{(\%)} \\ \hline
+Full 2016--2025 ($n = 120$) & 20,000 & 4,296.43 & 9,413.74 & 34.90 \\ \hline
+Excluding San Vicente 2021 ($n = 119$) & 20,000 & 4,111.36 & 9,141.31 & 34.65 \\ \hline
+2016--2024 subset ($n = 108$) & 20,000 & 1,505.02 & 4,152.60 & 38.01 \\ \hline
+2021--2025 subset ($n = 60$) & 20,000 & 9,069.04 & 11,150.25 & 4.83 \\ \hline
+2016--2024 subset ($n = 108$) & 24,000 & $-$2,494.98 & 4,152.60 & 73.07 \\ \hline
+2021--2025 subset ($n = 60$) & 24,000 & 5,069.04 & 11,150.25 & 39.19 \\ \hline
+\end{tabularx}
+\end{table}
+
+The PCA Camarines Norte dataset contains 120 valid municipality-year prices (12 municipalities over 2016--2025), expressed in PHP/kg. The full-window benchmark and distribution diagnostics use all 120 records. The sensitivity subsets contain 119 records after excluding San Vicente 2021, 108 records for 2016--2024, and 60 records for 2021--2025. These annual municipal records are not independent farms; equal-weight resampling represents variation across the selected price records and periods, not across farmers.
+
+\subsection{Parametric Scenario and Stress Analysis}
+As a complementary stress analysis, the parametric scenario uses the derived 700\,kg/cycle yield, an exploratory Log-normal price distribution with arithmetic mean PHP\,34.84/kg and SD PHP\,13.55/kg, and a Triangular cycle-cost range of PHP\,16,000, PHP\,20,000, and PHP\,24,000 centered on the farmer's reported expense. The model produces mean net income PHP\,4,297.44/cycle, median PHP\,2,700.82, standard deviation PHP\,9,677.71, a 5th--95th percentile interval of $-$PHP\,8,247.87 to PHP\,22,314.25, and a 36.82\% loss frequency. This stress model combines the real reported cost anchor with a modeled cost range; it is not a distribution observed from repeated farm expenses. The empirical fixed-cost benchmark and parametric stress results therefore answer different questions.
+
+Distribution diagnostics compare Log-normal, Normal, Triangular, and Uniform candidates using AIC, BIC, and a 2,000-replicate parametric-bootstrap Kolmogorov--Smirnov test. Although Log-normal has the lowest reported distance and information criteria, the bootstrap results reject all tested families at conventional significance levels. It is consequently retained as an exploratory scenario, not as an adequate fit. In addition, diagnostics on pooled municipal-year prices do not establish a stationary farm-level distribution.
+
+Table~\ref{tab:price_fit} reports the diagnostics for the 120 pooled municipal-year observations. The Log-normal candidate has the lowest AIC, BIC, and KS statistic among those tested, but its bootstrap $p$-value is below 0.05, as are those of the other candidates. Thus, no candidate is treated as an adequate parametric fit; the Log-normal model is used only for exploratory stress analysis. These pooled records span municipalities and years and are not independent farm-level price observations.
+
+\begin{table}[!t]
+\caption{Candidate Fits to Pooled PCA Municipal Prices ($n=120$)}
+\label{tab:price_fit}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|l|r|r|r|r|}
+\hline
+\textbf{Distribution} & \textbf{KS $D$} & \textbf{Bootstrap $p$} & \textbf{AIC} & \textbf{BIC} \\ \hline
+Log-normal & 0.1692 & 0.0005 & 898.22 & 903.79 \\ \hline
+Triangular & 0.3754 & 0.0050 & 901.29 & 909.65 \\ \hline
+Uniform & 0.5512 & 0.0005 & 956.82 & 962.40 \\ \hline
+Normal & 0.2563 & 0.0005 & 969.08 & 974.66 \\ \hline
+\end{tabular}
+\end{table}
+
+The scenario categories in Table~\ref{tab:scenarios} were operationalized for the parametric analysis as follows: favorable conditions increased yield and price by 15\% and reduced cost by 10\%; unfavorable conditions reduced yield and price by 20\% and increased cost by 15\%; the one-factor cases reduced price or yield by 20\%; and the combined case reduced yield and price by 10\%, increased cost by 10\%, and widened price and cost dispersion by 25\%. These are explicit stress-test settings rather than distributions estimated from farm records or probabilities of future events.
+
+Table~\ref{tab:scenario_results} and Fig.~\ref{fig:scenario_loss} report the same six modeled stress cases from the simulator using $N=10{,}000$ iterations and seed 42. Loss frequency ranges from 9.57\% in the favorable case to 88.41\% in the unfavorable case; combined adverse shifts produce 67.67\%. These estimates differ from a separate 1,000-iteration run because each run samples a finite set of outcomes; the table and figure consistently use the 10,000-iteration results. The price-only and yield-only reductions yield identical results because $(0.8Y)P_i=Y(0.8P_i)$ at fixed baseline values and the model applies the same random draws and costs. This equivalence follows from the revenue equation and does not imply that actual price and yield changes have the same causes or likelihood.
+
+For each iteration, gross revenue is $GR_i=Y_iP_i$ and net income is $NI_i=GR_i-C_i$, consistent with the mathematical model in the Methodology. Although the model defines total cost as the sum of applicable non-overlapping components, the interview supplied an aggregate expense rather than separate component amounts. Accordingly, the empirical runs hold the total cost at the selected benchmark, while the parametric runs sample a single total cost from the stated triangular range; these are alternative cost treatments. Means, percentiles, standard deviations, break-even values, and loss frequencies are calculated for the same reference farm, not across separate farms.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{copra_risk_chart.png}
+\caption{Reported parametric net-income distribution ($N=10{,}000$, seed 42) for fixed yield of 700\,kg/cycle, exploratory Log-normal price, and Triangular cycle costs.}
+\label{fig:ni_dist}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{mc_running_mean.png}
+\caption{Running mean and pointwise approximate 95\% interval, $\overline{NI}_k\pm1.96s_k/\sqrt{k}$, for the reported parametric run. The interval is pointwise, not a simultaneous confidence band.}
+\label{fig:mc_trace}
+\end{figure}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{financial_loss.png}
+\caption{Simulated loss frequencies for the six illustrative stress scenarios ($N=10{,}000$, seed 42), matching Table~\ref{tab:scenario_results}. They are conditional on scenario inputs and are not population estimates.}
+\label{fig:scenario_loss}
+\end{figure}
+
+\begin{table}[!htbp]
+\caption{Reported Simulated Outcomes Across Illustrative Stress Scenarios ($N=10{,}000$, Seed 42)}
+\label{tab:scenario_results}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.2}
+\setlength{\tabcolsep}{2pt}
+\begin{tabularx}{\columnwidth}{|>{\raggedright\arraybackslash}X|r|r|r|r|r|}
+\hline
+\textbf{Scenario} & \textbf{Mean NI} & \textbf{Median} & \textbf{SD} & \textbf{$P_5$--$P_{95}$} & \textbf{Loss} \\
+ & \textbf{(PHP)} & \textbf{(PHP)} & \textbf{(PHP)} & \textbf{(k PHP)} & \textbf{(\%)} \\ \hline
+Typical & 4,297.44 & 2,700.82 & 9,677.71 & $-$8.25 to 22.31 & 36.82 \\ \hline
+Favorable & 14,141.32 & 11,962.81 & 12,698.65 & $-$2.17 to 37.91 & 9.57 \\ \hline
+Unfavorable & $-$7,459.24 & $-$8,385.71 & 6,389.63 & $-$16.01 to 4.37 & 88.41 \\ \hline
+Price sensitivity & $-$565.82 & $-$1,834.55 & 7,804.85 & $-$10.75 to 13.93 & 59.98 \\ \hline
+Yield sensitivity & $-$565.82 & $-$1,834.55 & 7,804.85 & $-$10.75 to 13.93 & 59.98 \\ \hline
+Combined uncertainty & $-$2,337.53 & $-$4,191.80 & 9,921.66 & $-$14.54 to 16.19 & 67.67 \\ \hline
+\end{tabularx}
+\end{table}
+
+\subsection{Computational Verification, Convergence, and Validation}
+The deterministic check $300\times60-12{,}000=6{,}000$ verifies the revenue and net-income equations for a known case. Domain checks and the row-level identity $NI_i=Y_iP_i-C_i$ provide additional implementation checks. Loss frequency is computed as $N^{-1}\sum_{i=1}^{N}\mathbf{1}(NI_i<0)$, while the Monte Carlo standard error of the mean is $s_{NI}/\sqrt{N}$. These checks assess implementation and sampling precision; they do not test how well one farmer's reported values describe other farms.
+
+Convergence is examined through separate simulations at 1,000, 10,000, and 100,000 iterations using the same fixed-yield, Log-normal-price, and Triangular-cost configuration and seed = 42. Table~\ref{tab:convergence} reports each standalone run. Increasing $N$ reduces the estimated MCSE, while sample means and loss frequencies may fluctuate between runs. The 10,000-iteration checkpoint uses the same configuration and seed as the parametric baseline and running-mean figure. MCSE quantifies precision of the estimated mean, whereas the outcome standard deviation measures variability under the specified model.
+
+\begin{table}[!t]
+\caption{Results from Separate Runs at Increasing Iteration Counts (Seed = 42)}
+\label{tab:convergence}
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{|r|r|r|r|}
+\hline
+\textbf{Iterations ($N$)} & \textbf{Mean NI (PHP)} & \textbf{MCSE (PHP)} & \textbf{Loss ($\%$)} \\ \hline
+1,000 & 4,046.57 & 294.88 & 36.60 \\ \hline
+10,000 & 4,297.44 & 96.78 & 36.82 \\ \hline
+100,000 & 4,368.26 & 30.63 & 36.76 \\ \hline
+\end{tabular}
+\end{table}
+
+The study uses annual yield and per-cycle expense figures reported by one farmer, but independent records of realized net income across multiple farms and harvest cycles were unavailable. The annual yield is converted to a per-cycle average for the simulation, while actual seasonal cycle yields are not available. The results therefore describe modeled income outcomes for the interviewed farm under the stated annual-to-cycle allocation and specified cost and price models. They do not estimate income risk for all Camarines Norte farmers. Broader validation would require matched yield, realized price, cost, and net-income records from additional farms and harvest cycles.
+\begin{thebibliography}{15}
+\bibitem{ref1} D. V. Aquino, “Quality Management Practices, Challenges and Opportunities of Copra Production, Trading and Processing in Labo, Camarines Norte,” Undergraduate thesis, University Knowledge Digital Repository, University of the Philippines Los Baños, 2022.
+\bibitem{ref2} Philippine Coconut Authority (PCA), 2025 Coconut and Oil Palm Trade Statistics Report (January–September 2025), vol. 1, no. 1, Quezon City, Philippines, 2025. [Online].
+\bibitem{ref3} A. K. Halili, “PCA seeks regulatory powers for copra prices,” Philstar.com, Jul. 22, 2026. [Online].
+\bibitem{ref4} R. F. B. Payos Jr. and C. C. Lelis, “Estimation of copra industry revenue using multiple regression analysis,” Int. J. Eng. Technol. Res. Manag., vol. 8, no. 8, pp. 165–176, Aug. 2024.
+\bibitem{ref5} R. Finger and N. El Benni, “Farm income in European agriculture: New perspectives on measurement and implications for policy evaluation,” Eur. Rev. Agric. Econ., vol. 48, no. 2, pp. 253–265, 2021, doi: 10.1093/erae/jbab011.
+\bibitem{ref6} O. Aleksandrova, T. Zhmykhova, and A.-H. Viira, “The role of subsidies in stabilising farm income: Evidence from Estonia,” Agric. Food Sci., vol. 31, no. 1, pp. 24–36, 2022.
+\bibitem{ref7} IBM, “What is Monte Carlo simulation?,” IBM Think. [Online]. Available: https://www.ibm.com/think/topics/monte-carlo-simulation
+\bibitem{ref8} A. Bandyopadhyay, “Monte Carlo simulation techniques and value at risk,” in Basic Statistics for Risk Management in Banks and Financial Institutions, Oxford University Press, 2022, ch. 8, pp. 211–232, doi: 10.1093/oso/9780192849014.003.0008.
+\bibitem{ref9} R. Kwiatkowski, “Monte Carlo simulation—A practical guide,” Medium, Data Science, Jan. 31, 2022.
+\bibitem{ref10} J. O. Holman and A. Hacherl, “Teaching Monte Carlo simulation with Python,” J. Stat. Data Sci. Educ., vol. 31, no. 1, pp. 33–44, 2023, doi: 10.1080/26939169.2022.2111008.
+\bibitem{ref11} A. Zeimbekakis, E. D. Schifano, and J. Yan, “On misuses of the Kolmogorov–Smirnov test for one-sample goodness-of-fit,” Am. Stat., vol. 78, no. 4, pp. 481–487, 2024, doi: 10.1080/00031305.2024.2356095.
+\bibitem{ref12} M. A. Biazen, A. D. Woldeyohannes, and S. G. Gebeyehu, “Simulation models verification and validation: Recent development and challenges: A review,” Int. J. Model. Simul. Sci. Comput., vol. 16, no. 1, art. 2530001, 2025, doi: 10.1142/S1793962325300018.
+\bibitem{ref13} J. W. Richardson, S. L. Klose, and A. W. Gray, “An applied procedure for estimating and simulating multivariate empirical (MVE) probability distributions in farm-level risk assessment and policy analysis,” Journal of Agricultural and Applied Economics, vol. 32, no. 2, pp. 299–315, 2000, doi: 10.1017/S107407080002037X.
+\bibitem{ref14} M. A. Memon, T. Ramayah, H. Ting, and J.-H. Cheah, “Purposive sampling: A review and guidelines for quantitative research,” J. Appl. Struct. Equation Model., vol. 9, no. 1, pp. 1–23, 2025.
+\bibitem{ref15} GeeksforGeeks, “Monte Carlo integration in Python,” updated Aug. 1, 2025. [Online]. Available: https://www.geeksforgeeks.org/python/monte-carlo-integration-in-python/
+\end{thebibliography}
+\end{document}
