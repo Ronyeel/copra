@@ -1,7 +1,7 @@
 """Numerical Convergence Analysis module for Copra Income Risk Simulator.
 
-Evaluates numerical stability of Monte Carlo estimates as the number of iterations N
-increases (e.g., 1,000; 5,000; 10,000; 25,000; 50,000; 100,000).
+Evaluates numerical stability of Monte Carlo estimates from separate runs as the
+number of iterations N increases (e.g., 1,000; 5,000; 10,000; 25,000; 50,000; 100,000).
 
 Important methodological distinction:
     Convergence indicates numerical stability of the Monte Carlo estimator under the
@@ -37,7 +37,7 @@ def run_convergence_analysis(
     tolerance_pct: float = 0.50,
     include_100k: bool = False,
 ) -> ConvergenceAssessment:
-    """Run convergence testing across increasing simulation sizes using consistent inputs & seed."""
+    """Run separate simulations at increasing sample sizes with consistent inputs and seed."""
     if iteration_sizes is None:
         sizes = list(DEFAULT_CONVERGENCE_SIZES)
         if (include_100k or base_config.n_iterations >= 100_000) and 100_000 not in sizes:
@@ -50,28 +50,16 @@ def run_convergence_analysis(
     else:
         sizes = sorted(set(int(s) for s in iteration_sizes if s >= 1_000))
 
-    max_n = sizes[-1]
-    master_cfg = deepcopy(base_config)
-    master_cfg.n_iterations = max_n
-    master_res = run_monte_carlo_simulation(master_cfg)
-    master_ni = master_res.dataframe["Net Income"].to_numpy()
-    master_gr = master_res.dataframe["Simulated Gross Revenue"].to_numpy()
-    master_cost = master_res.dataframe["Total Production Cost"].to_numpy()
-
-    from core.statistics import compute_simulation_statistics
-
     rows = []
     prev_mean = None
     prev_std = None
     prev_loss = None
 
     for n in sizes:
-        st = compute_simulation_statistics(
-            master_ni[:n],
-            confidence_level=base_config.confidence_level,
-            gross_revenue=master_gr[:n],
-            total_cost=master_cost[:n],
-        )
+        checkpoint_cfg = deepcopy(base_config)
+        checkpoint_cfg.n_iterations = n
+        checkpoint_res = run_monte_carlo_simulation(checkpoint_cfg)
+        st = checkpoint_res.stats
 
         delta_mean = np.nan if prev_mean is None else (st.mean - prev_mean)
         rel_delta_mean_pct = (
@@ -93,7 +81,7 @@ def run_convergence_analysis(
                 "Relative Mean Change (%)": rel_delta_mean_pct,
                 "Delta Std Dev (PHP)": delta_std,
                 "Delta Loss Prob (pp)": delta_loss_pp,
-                "Runtime (s)": round(master_res.runtime_seconds * (n / max_n), 4),
+                "Runtime (s)": round(checkpoint_res.runtime_seconds, 4),
             }
         )
         prev_mean = st.mean

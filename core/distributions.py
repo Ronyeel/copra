@@ -279,7 +279,7 @@ class FitCandidateResult:
 def fit_candidate_distributions(
     data: np.ndarray,
     variable_type: Literal["yield", "price", "cost"] = "yield",
-    n_bootstrap: int = 200,
+    n_bootstrap: int = 2_000,
     seed: int = 42,
 ) -> Dict[str, Any]:
     """Fit candidate probability distributions using SciPy and parametric bootstrap KS test.

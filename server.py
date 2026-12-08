@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import base64
+import asyncio
 import math
 import numpy as np
 import pandas as pd
@@ -164,7 +165,7 @@ def _config_from_payload(payload: Dict[str, Any]) -> SimulationConfig:
     cfg.farm.farm_id = str(payload.get("farm_id", cfg.farm.farm_id)).strip() or "Reference Farm"
     cfg.farm.production_cycle = str(payload.get("production_cycle", cfg.farm.production_cycle)).strip() or "Per Harvest Cycle"
     cfg.farm.location = str(payload.get("location", cfg.farm.location)).strip() or "Camarines Norte"
-    fsize = payload.get("farm_size_ha")
+    fsize = payload.get("farm_size_ha", cfg.farm.farm_size_ha)
     cfg.farm.farm_size_ha = float(fsize) if fsize not in (None, "", 0, 0.0) else None
 
     cfg.n_iterations = int(payload.get("n_iterations", 10_000))
@@ -661,7 +662,7 @@ async def api_study_benchmarks(_: Request) -> JSONResponse:
         return JSONResponse({"error": "No municipal price dataset available for empirical benchmarks."}, status_code=400)
     n_it = STATE.config.n_iterations
     seed = STATE.config.seed
-    bench_df = run_yield_cost_benchmarks(arr, n_iterations=n_it, seed=seed)
+    bench_df = run_yield_cost_benchmarks(arr, yields=(700.0,), n_iterations=n_it, seed=seed)
 
     cfg_p = STATE.muni_tables["price"]
     pool_df = run_pool_sensitivity(
@@ -697,7 +698,13 @@ async def api_fit_price(request: Request) -> JSONResponse:
         if arr.size == 0:
             return JSONResponse({"error": f"No valid price observations in pool '{pool_key}'."}, status_code=400)
 
-        fit = fit_candidate_distributions(arr, variable_type="price", n_bootstrap=200, seed=42)
+        fit = await asyncio.to_thread(
+            fit_candidate_distributions,
+            arr,
+            variable_type="price",
+            n_bootstrap=2_000,
+            seed=42,
+        )
         summary = {
             "n": int(arr.size),
             "mean": float(np.mean(arr)),
@@ -868,6 +875,10 @@ async def api_map_use_for_sim(request: Request) -> JSONResponse:
         )
     )
 
+def _export_filename(kind: str, ext: str, sim_result: SimulationResult) -> str:
+    stamp = sim_result.timestamp.replace("-", "").replace(":", "").replace(" ", "-")[:13]
+    return f"copra-income-{kind}-{stamp}.{ext}"
+
 async def api_export_excel(_: Request) -> Response:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
@@ -885,7 +896,7 @@ async def api_export_excel(_: Request) -> Response:
         comp_verif_df=run_computational_verification(STATE.config),
         empirical_val=emp_res,
     )
-    fname = f"copra_risk_workbook_{STATE.sim_result.simulation_id}.xlsx"
+    fname = _export_filename("simulation", "xlsx", STATE.sim_result)
     return Response(
         content=data,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -895,7 +906,7 @@ async def api_export_excel(_: Request) -> Response:
 async def api_export_csv(_: Request) -> Response:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
-    fname = f"copra_risk_raw_{STATE.sim_result.simulation_id}.csv"
+    fname = _export_filename("runs", "csv", STATE.sim_result)
     return Response(
         content=export_raw_csv(STATE.sim_result),
         media_type="text/csv",
@@ -905,7 +916,7 @@ async def api_export_csv(_: Request) -> Response:
 async def api_export_summary_csv(_: Request) -> Response:
     if STATE.sim_result is None:
         return JSONResponse({"error": "Run a simulation first."}, status_code=400)
-    fname = f"copra_risk_summary_{STATE.sim_result.simulation_id}.csv"
+    fname = _export_filename("summary", "csv", STATE.sim_result)
     return Response(
         content=export_statistics_csv(STATE.sim_result),
         media_type="text/csv",
@@ -926,7 +937,7 @@ async def api_export_pdf(_: Request) -> Response:
         comp_verif_df=run_computational_verification(STATE.config),
         empirical_val=emp_res,
     )
-    fname = f"copra_risk_report_{STATE.sim_result.simulation_id}.pdf"
+    fname = _export_filename("report", "pdf", STATE.sim_result)
     return Response(
         content=data,
         media_type="application/pdf",

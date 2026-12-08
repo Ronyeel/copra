@@ -106,7 +106,7 @@
     <section id="page-inputs" class="page">
       <div class="page-head">
         <h1>Inputs &amp; Camarines Norte Map</h1>
-        <p>Pick a study preset, customize your farm numbers, or load observed prices from the 3D provincial map.</p>
+        <p>Configure your farm inputs or load observed prices from the 3D provincial map.</p>
       </div>
       <div class="subtabs" id="inputs-subtabs">
         <button class="subtab-btn active" data-sub="params">Farm &amp; Price Inputs</button>
@@ -115,28 +115,6 @@
       </div>
 
       <div id="inputs-params">
-        <div class="panel">
-          <h2>Quick Study Presets</h2>
-          <div class="preset-grid">
-            <button class="preset-btn active" id="preset-parametric" onclick="applyStudyPreset('parametric')">
-              <strong>Study Baseline (Parametric)</strong>
-              <span>700 kg/cycle · 2016–2025 Log-normal prices · ₱16k–₱24k cost</span>
-            </button>
-            <button class="preset-btn" id="preset-emp-700" onclick="applyStudyPreset('emp_700')">
-              <strong>Quarterly Empirical (700 kg)</strong>
-              <span>700 kg/cycle · Historical municipal price pool · ₱20,000 cost</span>
-            </button>
-            <button class="preset-btn" id="preset-emp-2800" onclick="applyStudyPreset('emp_2800')">
-              <strong>Single-Cycle Empirical (2,800 kg)</strong>
-              <span>2,800 kg/cycle · Historical municipal price pool · ₱20,000 cost</span>
-            </button>
-            <button class="preset-btn" id="preset-recent" onclick="applyStudyPreset('recent')">
-              <strong>Recent Window (2021–2025)</strong>
-              <span>700 kg/cycle · Recent 2021–2025 price pool · ₱16k–₱24k cost</span>
-            </button>
-          </div>
-        </div>
-
         <div class="grid-2">
           <div class="panel">
             <h2>Copra Yield (kg / cycle)</h2>
@@ -243,8 +221,6 @@
               <label for="farm-cycle">Harvest Cycle</label>
               <select id="farm-cycle" onchange="updateActiveConfigChips()">
                 <option value="Quarterly Harvest Cycle (90 Days)" selected>Quarterly Harvest Cycle (90 Days)</option>
-                <option value="Quarterly Harvest Cycle (700 kg)">Quarterly Harvest Cycle (700 kg)</option>
-                <option value="Single Harvest Cycle (2,800 kg)">Single Harvest Cycle (2,800 kg)</option>
                 <option value="Tri-Annual Harvest Cycle (120 Days)">Tri-Annual Harvest Cycle (120 Days)</option>
                 <option value="Semi-Annual Harvest Cycle (180 Days)">Semi-Annual Harvest Cycle (180 Days)</option>
                 <option value="Annual Harvest Cycle (1 Year)">Annual Harvest Cycle (1 Year)</option>
@@ -276,7 +252,7 @@
           </div>
           <div class="field">
             <label for="map-muni-select">Municipality</label>
-            <select id="map-muni-select" onchange="selectMunicipality(this.value)"></select>
+            <select id="map-muni-select" onchange="onMapMunicipalityChange(this.value)"></select>
           </div>
         </div>
 
@@ -440,7 +416,7 @@
           <div class="btn-row" style="margin-bottom:0.85rem;">
             <button class="btn btn-primary" id="btn-run-scen" onclick="runScenarios()">Refresh What-If
               Scenarios</button>
-            <button class="btn btn-secondary" id="btn-run-bench" onclick="runStudyBenchmarks()">Compare 700 vs 2,800 kg
+            <button class="btn btn-secondary" id="btn-run-bench" onclick="runStudyBenchmarks()">Compare Cycle Costs
               &amp; Price Pools</button>
           </div>
           <div id="scen-results" class="hidden">
@@ -464,8 +440,8 @@
           <div id="bench-results" class="hidden">
             <div class="panel">
               <h2>Yield &amp; Cost Benchmarks (Municipal Price Pool)</h2>
-              <p class="field-help">Compares 700 kg/cycle (2,800 kg across four annual harvest cycles) vs. 2,800
-                kg/cycle across ₱16,000, ₱20,000, and ₱24,000 cycle costs.</p>
+              <p class="field-help">Uses the reported 2,800 kg annual output as an average 700 kg/cycle across four
+                harvest cycles, then compares ₱16,000, ₱20,000, and ₱24,000 cycle costs.</p>
               <div class="table-wrap" id="tbl-bench-yc"></div>
             </div>
             <div class="panel">
@@ -555,22 +531,22 @@
         <div id="export-meta" class="notice ok"></div>
         <div class="grid-2">
           <div class="panel">
-            <h2>Excel Workbook (.xlsx)</h2>
+            <h2>Simulation Workbook (.xlsx)</h2>
             <p class="muted">Summary metrics, input settings, raw simulation runs, and executed analyses.</p>
-            <a class="btn btn-primary" href="/api/export/excel">Download Excel Workbook</a>
+            <a class="btn btn-primary" href="/api/export/excel">Download Workbook</a>
           </div>
           <div class="panel">
-            <h2>Raw Simulation Runs (.csv)</h2>
+            <h2>Simulation Runs (.csv)</h2>
             <p class="muted">Simulated cycle outputs (yield, price, costs, gross revenue, net income).</p>
-            <a class="btn btn-secondary" href="/api/export/csv">Download Raw CSV</a>
+            <a class="btn btn-secondary" href="/api/export/csv">Download Runs CSV</a>
           </div>
           <div class="panel">
-            <h2>Statistical Summary (.csv)</h2>
+            <h2>Summary Statistics (.csv)</h2>
             <p class="muted">Descriptive and financial risk summary table.</p>
             <a class="btn btn-secondary" href="/api/export/summary-csv">Download Summary CSV</a>
           </div>
           <div class="panel">
-            <h2>PDF Report (.pdf)</h2>
+            <h2>Simulation Report (.pdf)</h2>
             <p class="muted">Formatted summary report with distribution charts, inputs, and risk metrics.</p>
             <a class="btn btn-secondary" href="/api/export/pdf">Download PDF Report</a>
           </div>

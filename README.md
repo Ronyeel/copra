@@ -84,7 +84,7 @@ flowchart LR
 - **Missing-Value Policy:** Blank cells in municipal price tables or uploaded spreadsheets are preserved as `NaN` (missing). They are never replaced with zero or interpolated.
 - **Supported Input Distributions:** `fixed`, `triangular`, `uniform`, `normal` (lower-truncated at `0` for yield/cost and `> 0` for price), `lognormal` (parameterized via arithmetic mean and standard deviation converted to $\mu_{\log}$ and $\sigma_{\log}$), and `empirical` (bootstrap resampling with replacement from observed records).
 - **Distribution Goodness-of-Fit (`core/distributions.py`):** When at least 15 comparable observations exist (30+ recommended), candidate distributions (`Lognormal`, `Normal`, `Triangular`, `Uniform`) are evaluated using maximum likelihood estimation, AIC, BIC, and a **parametric bootstrap Kolmogorov–Smirnov (KS) test**. Using a bootstrap KS p-value avoids the common error of reading an uncorrected asymptotic KS p-value after estimating distribution parameters from the same dataset.
-- **Convergence Testing (`core/convergence.py`):** Evaluates numerical stability across prefix checkpoints (`1,000`, `5,000`, `10,000`, `25,000`, `50,000`, and optionally `100,000` runs) using a common random stream and checks whether the relative change in mean net income falls within a user-specified tolerance (default `0.50%`).
+- **Convergence Testing (`core/convergence.py`):** Evaluates numerical stability by running separate simulations at checkpoints (`1,000`, `5,000`, `10,000`, `25,000`, `50,000`, and optionally `100,000` runs) with the configured inputs and seed, then checks whether the relative change in mean net income falls within a user-specified tolerance (default `0.50%`). Estimates may fluctuate between checkpoints; MCSE is also reported for each run.
 - **Verification and Validation (`core/validation.py`):**
   1. *Mathematical verification:* Checks the deterministic identity $300\text{ kg} \times \text{PHP } 60/\text{kg} - \text{PHP } 12{,}000 = \text{PHP } 6{,}000$ ($GR = \text{PHP } 18{,}000$).
   2. *Input validation:* Verifies iteration bounds (`1,000` to `1,000,000`), non-negative seed, domain bounds ($Y \ge 0$, $P > 0$, $C \ge 0$), and mutual exclusivity of itemized vs. total cost mode.
@@ -96,7 +96,7 @@ flowchart LR
 | Aspect | Original Research Study | Additional Software Capabilities |
 |---|---|---|
 | Core equations & risk metrics | `GR = Y * P`, `C = L+H+D+T+O`, `NI = GR - C`, mean, SD, quantiles, loss probability | Break-even price KPI, Expected Shortfall (5% tail), plain-English risk summary |
-| Price & yield configurations | 700 vs. 2,800 kg/cycle; ₱16k/₱20k/₱24k costs; 2016–2025 empirical pools; Log-normal (`34.84 ± 13.55`) + Triangular (`16k–20k–24k`) | Interactive Uniform/Normal/Triangular/Lognormal/Fixed/Empirical editors and itemized cost breakdown |
+| Price & yield configurations | Farmer-reported 2,800 kg/year converted to 700 kg/cycle across four harvests; ₱16k/₱20k/₱24k costs; 2016–2025 empirical pools; Log-normal (`34.84 ± 13.55`) + Triangular (`16k–20k–24k`) | Interactive Uniform/Normal/Triangular/Lognormal/Fixed/Empirical editors and itemized cost breakdown |
 | Sensitivity & scenarios | Six Table V scenarios, yield × cost benchmarks, price-pool sensitivity | One-at-a-time tornado chart, 5 × 5 yield × price heatmap, Spearman & Pearson correlations, optional Gaussian copula in `core/simulation.py` (disabled by default) |
 | Geospatial & reporting | Camarines Norte 12-municipality scope | Interactive 3D MapLibre choropleth map, Excel/CSV data importer with wide-table unpivoting, 8-sheet Excel, CSV, and PDF report exports |
 
@@ -105,12 +105,12 @@ flowchart LR
 ## System Features
 
 - **Monte Carlo Simulation Workspace (`Simulation` tab):** Executes vectorized simulations (`1,000` to `1,000,000` runs) with configurable random seed and confidence level. Produces a plain-English risk summary, four summary cards (Average Net Income, Typical Income/Median, Chance of Loss, Break-Even Price), a Net Income outcome histogram with trend curve, a running-average stability trace, and a summary statistics table.
-- **Quick Study Presets & Custom Inputs (`Inputs & Map` → `Farm & Price Inputs`):** Includes four one-click configurations from the research study alongside flexible distribution selectors for yield, farmgate price, and either single total cost or itemized cost components (`L + H + D + T + O`). Includes a researcher **Distribution Fit Diagnostics** panel (AIC and bootstrap KS test).
+- **Custom Inputs (`Inputs & Map` → `Farm & Price Inputs`):** Configure yield, farmgate price, and either single total cost or itemized cost components (`L + H + D + T + O`) with the available distribution selectors. Includes a researcher **Distribution Fit Diagnostics** panel (AIC and bootstrap KS test).
 - **Interactive Camarines Norte 3D Map (`Inputs & Map` → `Camarines Norte 3D Map`):** Renders all 12 Camarines Norte municipalities using GeoJSON boundaries and MapLibre GL JS. Users can switch map layers (`Farmgate Price`, `Simulated Loss Risk`, plus `Copra Yield` and `Production Cost` when uploaded), filter by year (`2016–2025`), inspect annual price trends, and transfer a municipality's observed prices directly into the simulation inputs with one click.
 - **Excel & CSV Dataset Importer (`Inputs & Map` → `Import Excel / CSV`):** Reads `.xlsx`, `.xls`, and `.csv` files, automatically reshapes wide `Municipality × Year` tables into long format, validates numeric domains while preserving blank cells as missing, links matched municipalities to the 3D map, and accepts an optional observed net-income column for empirical validation.
 - **Risk, Scenario, Sensitivity & Verification Analysis (`Analysis` tab):**
   - *Risk & Inputs:* Cumulative probability chart (`Chance of Earning Up To Any Amount`), percentile breakdown bar chart, and simulated input histograms.
-  - *Scenarios & Benchmarks:* Runs the six standard stress scenarios (Typical, Favorable, Unfavorable, Price Sensitivity, Yield Sensitivity, Combined Uncertainty) as well as the study's `700` vs. `2,800 kg/cycle` benchmarks and empirical price-pool sensitivity checks.
+  - *Scenarios & Benchmarks:* Runs the six standard stress scenarios (Typical, Favorable, Unfavorable, Price Sensitivity, Yield Sensitivity, Combined Uncertainty) as well as three cost benchmarks for the `700 kg/cycle` annual-yield average and empirical price-pool sensitivity checks.
   - *What Drives Risk:* Tornado chart, combined `Yield × Price` mean net-income heatmap, and Spearman/Pearson correlation table.
   - *Reliability & Checks:* Convergence checkpoints (`1,000` to `50,000`/`100,000` runs), MCSE decay chart, mathematical verification (`300 × 60 − 12,000 = 6,000`), input/engine verification checklists, and empirical validation status.
 - **Export Center (`Export` tab):** Generates a read-only 8-worksheet `.xlsx` workbook, raw iteration `.csv`, statistical summary `.csv`, and formatted `.pdf` research report with embedded charts.
@@ -195,9 +195,8 @@ flowchart LR
    - Four key cards: **Average Net Income**, **Typical Income (Median)**, **Chance of Loss**, and **Break-Even Price**.
    - **Possible Net Income Outcomes** (percentage histogram with trend curve and reference markers) and **Average Net Income Stability** (running average with 95% confidence band).
    - **Harvest Cycle Income Summary** table. Click **Expand** above any chart to inspect it full-screen.
-3. **Choose Study Presets or Customize Inputs (`Inputs & Map` → `Farm & Price Inputs`):**
-   - Click one of the four **Quick Study Presets** at the top to switch between the parametric model, the 700 kg/cycle empirical benchmark, the 2,800 kg/cycle benchmark, or the 2021–2025 price window.
-   - To customize, pick an **Input Method** for **Copra Yield**, **Farmgate Price** (including `Historical Municipal Price Pool`), and **Production Cost** (`Single Total Cost per Cycle` or `Itemized Costs`).
+3. **Configure Inputs (`Inputs & Map` → `Farm & Price Inputs`):**
+   - Pick an **Input Method** for **Copra Yield**, **Farmgate Price** (including `Historical Municipal Price Pool`), and **Production Cost** (`Single Total Cost per Cycle` or `Itemized Costs`).
    - Click **Apply Inputs & Run Simulation** when finished.
 4. **Use Municipality Data from the 3D Map (`Inputs & Map` → `Camarines Norte 3D Map`):**
    - Click any of the 12 municipalities on the 3D map (or choose it from the **Municipality** dropdown).
@@ -208,7 +207,7 @@ flowchart LR
    - Review the preview table, verify column matching (including optional **Observed Net Income** if you want empirical validation), and click **Import Valid Records**.
 6. **Explore Deeper Analysis (`Analysis` tab):**
    - **Risk & Inputs:** Inspect the cumulative probability curve (`Chance of Earning Up To Any Amount`), percentile bar chart, and input histograms.
-   - **Scenarios & Benchmarks:** Compare the six what-if scenarios, or click **Compare 700 vs 2,800 kg & Price Pools** to inspect yield/cost benchmarks and temporal price regimes.
+   - **Scenarios & Benchmarks:** Compare the six what-if scenarios, or click **Compare Cycle Costs & Price Pools** to inspect cost benchmarks and temporal price regimes.
    - **What Drives Risk:** Adjust **Input Change Tested (± %)** and view the tornado chart, `Yield × Price` heatmap, and correlation table.
    - **Reliability & Checks:** Inspect convergence checkpoints (`1,000`–`50,000`/`100,000` runs), mathematical verification, input/engine check badges, and empirical validation results.
 7. **Export Outputs (`Export` tab):** Download the 8-sheet **Excel Workbook (`.xlsx`)**, **Raw Simulation Runs (`.csv`)**, **Statistical Summary (`.csv`)**, or **PDF Report (`.pdf`)**.
@@ -219,18 +218,20 @@ flowchart LR
 
 | Item | Description |
 |---|---|
-| Dataset Name | `Municipal_Copra_Prices_2016_2025.xlsx` (user-supplied / optional workbook) |
-| Original Source | Municipal copra price records compiled for Camarines Norte (PCA consultations and agricultural records; exact grade, market level, and averaging method require custodian confirmation) |
+| Dataset Name | `Municipal_Copra_Prices_2016_2025.xlsx` (PCA Camarines Norte office workbook supplied by the researcher) |
+| Original Source | Philippine Coconut Authority (PCA), Camarines Norte office |
 | Coverage Period | 2016–2025 (10 annual periods) |
 | Geographic Coverage | All 12 municipalities of Camarines Norte (Basud, Capalonga, Daet, Jose Panganiban, Labo, Mercedes, Paracale, San Lorenzo Ruiz, San Vicente, Santa Elena, Talisay, Vinzons) |
 | File Format | Microsoft Excel (`.xlsx`) with 4 worksheets: `Municipality Prices`, `Price Records`, `Data Dictionary`, `Dataset Summary` |
 | Variables | `municipality`, `year`, `copra_price`, `unit`, `data_status` |
-| Units | `unit` is explicitly marked `unspecified` in the sheet until custodian verification confirms farmgate `PHP/kg` |
+| Units | The PCA workbook's Data Dictionary marks the unit as unspecified. The simulator's income calculations interpret the values as `PHP/kg` for the reported scenarios; confirm this unit and price definition with PCA before treating the PHP results as verified estimates. |
+
+**Data availability:** The PCA Camarines Norte workbook supplied by the researcher is bundled in the project root as `Municipal_Copra_Prices_2016_2025.xlsx`. The default empirical loader uses the `Municipality Prices` sheet selected for this study. The default parametric simulation can also run without that workbook.
 
 ### Dataset Structure, Missing Values, and Spatial File
 
-- **Structure:** `Price Records` holds 120 municipality-year rows (12 municipalities × 10 years). `Municipality Prices` holds the equivalent wide `12 × 10` matrix.
-- **Missing Observations:** Out of 120 cells, **117 contain numeric prices** and **3 are blank** (`data_status = missing`): Jose Panganiban (`2025`), San Vicente (`2023`), and Talisay (`2025`). Across the 117 available values, the observed range is `21.75` to `74.74` (San Vicente `2021` is `70.60`, and `2025` values range from `53.70` to `74.74`), with mean `34.23`, median `30.29`, and sample SD `12.78`.
+- **Structure:** `Municipality Prices` holds a wide `12 × 10` matrix. The simulator unpivots this selected sheet into 120 municipality-year prices.
+- **Reconciled records:** During workbook preparation, three numeric values in `Municipality Prices` had been left blank in `Price Records`. The researcher confirmed this was an entry error. The bundled workbook now fills those long-sheet cells from the matching wide-sheet values, so both sheets contain 120 available prices. The corrections copy values already present in the PCA-supplied wide sheet; the workbook does not specify a price unit, which still requires confirmation from PCA Camarines Norte.
 - **Spatial Boundaries (`data/camarines_norte_municipalities.geojson`):** Contains 12 polygon features with `muni_id`, official `name`, 10-digit `psgc` code, `area_km2`, `centroid_lon`, and `centroid_lat`.
 - **Custom Datasets:** Additional datasets placed in `data/` or uploaded via the UI are not redistributed in the repository unless explicitly added; [`data/README.md`](data/README.md) documents recommended column headers.
 
@@ -250,20 +251,17 @@ Running the default configuration (`SimulationConfig()` with `N = 10,000`, `seed
 - **Probability of Financial Loss $P(NI < 0)$:** `36.82%` (`63.18%` positive)
 - **Break-Even Selling Price:** `PHP 28.60 / kg` (based on simulated mean cost)
 
-### 2. Bundled Empirical Municipal Price Benchmarks (`n = 117` Non-Blank Records)
+### 2. PCA Empirical Municipal Price Benchmarks (researcher-supplied workbook)
 
-Using the **Scenarios & Benchmarks → Compare 700 vs 2,800 kg & Price Pools** action (or `run_yield_cost_benchmarks` and `run_pool_sensitivity` in [`core/scenarios.py`](core/scenarios.py) with `N = 10,000`, `seed = 42`) on the bundled workbook (`117` valid observations):
+Using the **Scenarios & Benchmarks → Compare Cycle Costs & Price Pools** action (or `run_yield_cost_benchmarks` and `run_pool_sensitivity` in [`core/scenarios.py`](core/scenarios.py) with `N = 10,000`, `seed = 42`) on the selected `Municipality Prices` sheet (`120` values):
 
 | Yield (kg/cycle) | Cost (PHP) | Break-Even (PHP/kg) | MC Mean NI (PHP) | Exact Mean NI (PHP) | MC Loss (%) | Exact Loss (%) |
 |---:|---:|---:|---:|---:|---:|---:|
-| 700 | 16,000 | 22.86 | 7,976.71 | 7,961.60 | 2.41% | 2.56% |
-| 700 | 20,000 | 28.57 | 3,976.71 | 3,961.60 | 34.90% | 35.04% |
-| 700 | 24,000 | 34.29 | -23.29 | -38.40 | 66.62% | 65.81% |
-| 2,800 | 16,000 | 5.71 | 79,906.85 | 79,846.39 | 0.00% | 0.00% |
-| 2,800 | 20,000 | 7.14 | 75,906.85 | 75,846.39 | 0.00% | 0.00% |
-| 2,800 | 24,000 | 8.57 | 71,906.85 | 71,846.39 | 0.00% | 0.00% |
+| 700 | 16,000 | 22.86 | 8,296.43 | 8,384.56 | 2.57% | 2.50% |
+| 700 | 20,000 | 28.57 | 4,296.43 | 4,384.56 | 34.90% | 34.17% |
+| 700 | 24,000 | 34.29 | 296.43 | 384.56 | 65.82% | 65.00% |
 
-*Important Reproducibility Note:* The manuscript discusses a complete 120-entry municipal pool (`mean = PHP 34.84/kg`, exact `700 kg / PHP 20,000` mean `PHP 4,384.56`, exact loss `34.17%`), whereas a workbook preserving 3 missing cells (`n = 117`, `mean = 34.23`, `2021–2025` `n = 57`) yields the numbers in the table above. Results are deterministic for a given dataset, `seed`, and `N` under the same NumPy `default_rng` version; changing the seed, iteration count, or dataset rows will produce different Monte Carlo sampling fluctuations.
+*Reproducibility and data note:* These results use all 120 prices in the workbook (mean 34.84, sample SD 13.55). The researcher corrected three blank `Price Records` cells using corresponding values already present in `Municipality Prices`; the bundled workbook now has 120 available records in both sheets. The study uses the PCA-confirmed unit PHP/kg; the workbook's Data Dictionary does not itself record that unit. Results are deterministic for a given dataset, `seed`, and `N` under the same NumPy `default_rng` version; changing the seed, iteration count, or dataset rows will produce different Monte Carlo sampling fluctuations.
 
 ### 3. Deterministic Verification Check
 
@@ -304,7 +302,7 @@ copra/
 ├── utils/
 │   └── formatting.py                   # PHP, percentage, and number formatters
 ├── web/
-│   ├── app.js                          # Client state, presets, MapLibre map, import & analysis UI
+│   ├── app.js                          # Client state, MapLibre map, import & analysis UI
 │   ├── charts.js                       # Unified Plotly chart theme, renderers, and modal zoom
 │   ├── index.html                      # Single-page web interface
 │   └── styles.css                      # Responsive layout and visual styling
@@ -333,8 +331,8 @@ copra/
 ## Research Limitations
 
 - **Conditional Outputs, Not Individual Forecasts:** Simulated distributions characterize possible net-income outcomes conditional on the configured distributions and cost assumptions. They do not predict an individual farmer's future earnings or represent province-wide farm-level averages.
-- **Yield Period Ambiguity:** As highlighted in the study, whether a reported `2,800 kg` yield represents annual output (`700 kg/cycle` across four cycles) or a single cycle (`2,800 kg/cycle`) shifts estimated loss probability from `~35%` to `0.00%` at `PHP 20,000` cost. Clarifying local harvest-cycle accounting requires field confirmation.
-- **Municipal Price Sheet Confirmation:** Where the municipal price dataset marks `unit` as `unspecified` or contains missing cells (`n = 117` of `120`), custodian verification of copra grade, market level, and averaging method is needed before treating figures as finalized empirical estimates.
+- **Annual Yield Allocation:** The farmer-reported `2,800 kg/year` is represented as an average `700 kg/cycle` across four harvests. This equal allocation does not capture seasonal differences in actual cycle yields; collecting cycle-level records would allow the simulator to represent those differences directly.
+- **Municipal Price Workbook:** The bundled PCA Camarines Norte workbook contains 120 available prices in both sheets after the researcher corrected three long-sheet blanks using the corresponding wide-sheet values. The study uses the PCA-confirmed PHP/kg unit, although the workbook's Data Dictionary leaves its unit field blank.
 - **Input Independence Default:** Yield, price, and production cost are sampled independently by default (`use_copula=False`) because available data do not establish empirical joint dependence.
 - **Empirical Validation Scope:** No historical farm-level net-income series is bundled with the repository; empirical validation (`KS` and `Mann–Whitney U` tests) is only active when an independent observed net-income dataset is uploaded.
 

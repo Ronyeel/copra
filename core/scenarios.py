@@ -6,7 +6,7 @@ Implements six configurable scenarios:
     3. Unfavorable Scenario (Lower yield, lower price, higher costs)
     4. Price Sensitivity Scenario (Price shifted, other inputs at baseline)
     5. Yield Sensitivity Scenario (Yield shifted, other inputs at baseline)
-    6. Combined Uncertainty Scenario (Simultaneous shift/dispersion in yield, price, costs)
+    6. Combined Uncertainty Scenario (Simultaneous shifts with widened price and cost dispersion)
 
 All scenario multipliers are configurable by the researcher and explicitly labeled
 as illustrative when not derived from empirical data.
@@ -85,7 +85,7 @@ def default_scenarios() -> List[ScenarioDefinition]:
         ),
         ScenarioDefinition(
             name="Combined Uncertainty Scenario",
-            description="Simultaneous adverse shift (yield -10%, price -10%, cost +10%) with widened variability (+25% dispersion).",
+            description="Simultaneous adverse shift (yield -10%, price -10%, cost +10%) with 25% wider price and cost dispersion; yield remains scenario-fixed.",
             yield_multiplier=0.90,
             price_multiplier=0.90,
             cost_multiplier=1.10,
@@ -215,7 +215,7 @@ def run_scenario_analysis(
 
 def run_yield_cost_benchmarks(
     price_pool: np.ndarray,
-    yields: Tuple[float, ...] = (700.0, 2_800.0),
+    yields: Tuple[float, ...] = (700.0,),
     costs: Tuple[float, ...] = (16_000.0, 20_000.0, 24_000.0),
     n_iterations: int = 10_000,
     seed: int = 42,

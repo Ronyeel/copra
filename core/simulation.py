@@ -34,7 +34,7 @@ class FarmConfiguration:
 
     farm_id: str = "Reference Farm CN-01"
     location: str = "Camarines Norte"
-    farm_size_ha: Optional[float] = 2.0
+    farm_size_ha: Optional[float] = 10.0
     production_cycle: str = "Quarterly Harvest Cycle (90 Days)"
     observation_period: str = "2016–2025"
     notes: str = (
@@ -54,11 +54,11 @@ class SimulationConfig:
             variable_name="Marketable Copra Yield (kg/cycle)",
             dist_type="fixed",
             params={"value": 700.0},
-            basis="consultation",
-            notes="2,800 kg output equally allocated across four annual harvest cycles (700 kg/cycle).",
+            basis="assumption",
+            notes="Average 700 kg/cycle calculated from one farmer's reported 2,800 kg annual output divided across four harvest cycles; equal allocation is used because cycle-specific yields were not recorded.",
             enforce_positive=False,
-            unit="kg",
-            source="PCA / Farmer Consultation Baseline",
+            unit="kg/cycle",
+            source="Single Farmer Interview (self-reported annual output; converted to a cycle average)",
         )
     )
     price_dist: DistributionSpec = field(
@@ -67,10 +67,10 @@ class SimulationConfig:
             dist_type="lognormal",
             params={"param_mode": "arithmetic", "mean": 34.84, "std": 13.55},
             basis="historical",
-            notes="Parametric log-normal fit from the 2016–2025 Camarines Norte 12-municipality price dataset.",
+            notes="Exploratory log-normal parameterization based on PCA Camarines Norte office municipal price records (2016–2025); prices are interpreted as PHP/kg, and pool composition should be checked against the source workbook.",
             enforce_positive=True,
             unit="PHP/kg",
-            source="Camarines Norte 2016–2025 Municipal Dataset",
+            source="Philippine Coconut Authority, Camarines Norte Office (2016–2025)",
         )
     )
     cost_mode: Literal["itemized", "total"] = "total"
@@ -79,8 +79,8 @@ class SimulationConfig:
             variable_name="Labor Cost (PHP/cycle)",
             dist_type="triangular",
             params={"min": 5500.0, "mode": 6500.0, "max": 7800.0},
-            basis="consultation",
-            notes="Consultation-informed labor cost range.",
+            basis="assumption",
+            notes="Illustrative allocation only; itemized labor records were not collected. The available cost anchor is one farmer's aggregate estimate.",
             enforce_positive=False,
         )
     )
@@ -89,8 +89,8 @@ class SimulationConfig:
             variable_name="Harvesting Cost (PHP/cycle)",
             dist_type="triangular",
             params={"min": 4000.0, "mode": 5000.0, "max": 6200.0},
-            basis="consultation",
-            notes="Consultation-informed harvesting cost range.",
+            basis="assumption",
+            notes="Illustrative allocation only; itemized harvesting records were not collected. The available cost anchor is one farmer's aggregate estimate.",
             enforce_positive=False,
         )
     )
@@ -99,8 +99,8 @@ class SimulationConfig:
             variable_name="Drying Cost (PHP/cycle)",
             dist_type="triangular",
             params={"min": 3200.0, "mode": 4000.0, "max": 5000.0},
-            basis="consultation",
-            notes="Consultation-informed drying cost range.",
+            basis="assumption",
+            notes="Illustrative allocation only; itemized drying records were not collected. The available cost anchor is one farmer's aggregate estimate.",
             enforce_positive=False,
         )
     )
@@ -109,8 +109,8 @@ class SimulationConfig:
             variable_name="Transportation Cost (PHP/cycle)",
             dist_type="triangular",
             params={"min": 2200.0, "mode": 3000.0, "max": 3800.0},
-            basis="consultation",
-            notes="Consultation-informed transportation cost range.",
+            basis="assumption",
+            notes="Illustrative allocation only; itemized transportation records were not collected. The available cost anchor is one farmer's aggregate estimate.",
             enforce_positive=False,
         )
     )
@@ -119,8 +119,8 @@ class SimulationConfig:
             variable_name="Other Production Costs (PHP/cycle)",
             dist_type="fixed",
             params={"value": 1500.0},
-            basis="consultation",
-            notes="Consultation-informed miscellaneous cycle expenses.",
+            basis="assumption",
+            notes="Illustrative allocation only; itemized other costs were not collected. The available cost anchor is one farmer's aggregate estimate.",
             enforce_positive=False,
         )
     )
@@ -129,11 +129,11 @@ class SimulationConfig:
             variable_name="Total Production Cost (PHP/cycle)",
             dist_type="triangular",
             params={"min": 16000.0, "mode": 20000.0, "max": 24000.0},
-            basis="consultation",
+            basis="assumption",
             notes="PHP 20,000/cycle consultation anchor with ±20% bounds (PHP 16,000–24,000). Used when cost_mode='total'.",
             enforce_positive=False,
             unit="PHP/cycle",
-            source="PCA Consultation Cost Anchor (±20%)",
+            source="Single Farmer Interview (self-reported PHP 20,000 aggregate; ±20% illustrative range)",
         )
     )
     use_copula: bool = False

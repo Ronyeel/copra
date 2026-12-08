@@ -24,10 +24,21 @@ DEFAULT_PRICE_WORKBOOK = Path(__file__).resolve().parent.parent / "Municipal_Cop
 
 @lru_cache(maxsize=1)
 def load_default_municipal_price_table() -> Optional[Dict[str, Any]]:
-    """Load the bundled Camarines Norte 2016-2025 municipal copra price Excel workbook if present."""
+    """Load the selected 120-value wide sheet from the bundled PCA workbook."""
     if not DEFAULT_PRICE_WORKBOOK.exists():
         return None
-    df = pd.read_excel(DEFAULT_PRICE_WORKBOOK, sheet_name="Price Records", engine="openpyxl")
+    wide = pd.read_excel(DEFAULT_PRICE_WORKBOOK, sheet_name="Municipality Prices", engine="openpyxl")
+    municipality_col = next((c for c in wide.columns if str(c).strip().lower() == "municipality"), None)
+    if municipality_col is None:
+        raise ValueError("Municipality Prices sheet must contain a Municipality column")
+    year_cols = [c for c in wide.columns if str(c).strip().isdigit()]
+    if not year_cols:
+        raise ValueError("Municipality Prices sheet must contain year columns")
+    df = wide.melt(id_vars=[municipality_col], value_vars=year_cols,
+                   var_name="year", value_name="copra_price")
+    df = df.rename(columns={municipality_col: "municipality"})
+    df["year"] = pd.to_numeric(df["year"], errors="coerce").astype("Int64")
+    df["copra_price"] = pd.to_numeric(df["copra_price"], errors="coerce")
     return {
         "df": df,
         "muni_col": "municipality",
@@ -35,6 +46,7 @@ def load_default_municipal_price_table() -> Optional[Dict[str, Any]]:
         "year_col": "year",
         "date_col": None,
         "source_file": DEFAULT_PRICE_WORKBOOK.name,
+        "source_sheet": "Municipality Prices",
     }
 
 MUNICIPALITY_REGISTRY: Dict[str, Dict[str, str]] = {

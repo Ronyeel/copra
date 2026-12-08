@@ -179,24 +179,24 @@ function renderParamFields(prefix, customParams = null) {
 
   if (type === "fixed") {
     const defVal = prefix === "yield" ? 700 : 34.84;
-    wrap.innerHTML = `<div class="field"><label>${prefix === "yield" ? "Yield (kg / cycle)" : "Price (₱ / kg)"}</label><input id="${prefix}-val" type="number" step="any" value="${p.value ?? defVal}" oninput="clearPresetHighlight()" /></div>`;
+    wrap.innerHTML = `<div class="field"><label>${prefix === "yield" ? "Yield (kg / cycle)" : "Price (₱ / kg)"}</label><input id="${prefix}-val" type="number" step="any" value="${p.value ?? defVal}" /></div>`;
   } else if (type === "empirical") {
     const selPool = p.pool || "all";
     if (p.data && Array.isArray(p.data)) customEmpiricalData[prefix] = p.data;
-    wrap.innerHTML = `<div class="field"><label>Historical Price Pool</label><select id="${prefix}-pool" onchange="clearPresetHighlight(); updateActiveConfigChips();">${_poolOptionsHTML(selPool)}</select></div>`;
+    wrap.innerHTML = `<div class="field"><label>Historical Price Pool</label><select id="${prefix}-pool" onchange="updateActiveConfigChips();">${_poolOptionsHTML(selPool)}</select></div>`;
   } else if (type === "triangular") {
     wrap.innerHTML = `
-      <div class="field"><label>Minimum</label><input id="${prefix}-min" type="number" step="any" value="${p.min ?? 500}" oninput="clearPresetHighlight()" /></div>
-      <div class="field"><label>Most Likely</label><input id="${prefix}-mode" type="number" step="any" value="${p.mode ?? 700}" oninput="clearPresetHighlight()" /></div>
-      <div class="field"><label>Maximum</label><input id="${prefix}-max" type="number" step="any" value="${p.max ?? 900}" oninput="clearPresetHighlight()" /></div>`;
+      <div class="field"><label>Minimum</label><input id="${prefix}-min" type="number" step="any" value="${p.min ?? 500}" /></div>
+      <div class="field"><label>Most Likely</label><input id="${prefix}-mode" type="number" step="any" value="${p.mode ?? 700}" /></div>
+      <div class="field"><label>Maximum</label><input id="${prefix}-max" type="number" step="any" value="${p.max ?? 900}" /></div>`;
   } else if (type === "uniform") {
     wrap.innerHTML = `
-      <div class="field"><label>Minimum</label><input id="${prefix}-min" type="number" step="any" value="${p.min ?? 500}" oninput="clearPresetHighlight()" /></div>
-      <div class="field"><label>Maximum</label><input id="${prefix}-max" type="number" step="any" value="${p.max ?? 900}" oninput="clearPresetHighlight()" /></div>`;
+      <div class="field"><label>Minimum</label><input id="${prefix}-min" type="number" step="any" value="${p.min ?? 500}" /></div>
+      <div class="field"><label>Maximum</label><input id="${prefix}-max" type="number" step="any" value="${p.max ?? 900}" /></div>`;
   } else {
     wrap.innerHTML = `
-      <div class="field"><label>Average</label><input id="${prefix}-mean" type="number" step="any" value="${p.mean ?? 34.84}" oninput="clearPresetHighlight()" /></div>
-      <div class="field"><label>Std. Dev.</label><input id="${prefix}-std" type="number" step="any" value="${p.std ?? 13.55}" oninput="clearPresetHighlight()" /></div>`;
+      <div class="field"><label>Average</label><input id="${prefix}-mean" type="number" step="any" value="${p.mean ?? 34.84}" /></div>
+      <div class="field"><label>Std. Dev.</label><input id="${prefix}-std" type="number" step="any" value="${p.std ?? 13.55}" /></div>`;
   }
   updateActiveConfigChips();
 }
@@ -206,12 +206,12 @@ function renderTotalCostFields(customParams = null) {
   const wrap = document.getElementById("cost-total");
   const p = customParams || (t === "fixed" ? { value: 20000 } : { min: 16000, mode: 20000, max: 24000 });
   if (t === "fixed") {
-    wrap.innerHTML = `<div class="field" style="max-width:240px;"><label>Fixed Cost (₱ / cycle)</label><input id="c-tot-val" type="number" step="any" value="${p.value ?? 20000}" oninput="clearPresetHighlight()" /></div>`;
+    wrap.innerHTML = `<div class="field" style="max-width:240px;"><label>Fixed Cost (₱ / cycle)</label><input id="c-tot-val" type="number" step="any" value="${p.value ?? 20000}" /></div>`;
   } else {
     wrap.innerHTML = `
-      <div class="field"><label>Minimum (₱)</label><input id="c-tot-min" type="number" step="any" value="${p.min ?? 16000}" oninput="clearPresetHighlight()" /></div>
-      <div class="field"><label>Most Likely (₱)</label><input id="c-tot-mode" type="number" step="any" value="${p.mode ?? 20000}" oninput="clearPresetHighlight()" /></div>
-      <div class="field"><label>Maximum (₱)</label><input id="c-tot-max" type="number" step="any" value="${p.max ?? 24000}" oninput="clearPresetHighlight()" /></div>`;
+      <div class="field"><label>Minimum (₱)</label><input id="c-tot-min" type="number" step="any" value="${p.min ?? 16000}" /></div>
+      <div class="field"><label>Most Likely (₱)</label><input id="c-tot-mode" type="number" step="any" value="${p.mode ?? 20000}" /></div>
+      <div class="field"><label>Maximum (₱)</label><input id="c-tot-max" type="number" step="any" value="${p.max ?? 24000}" /></div>`;
   }
   updateActiveConfigChips();
 }
@@ -221,61 +221,6 @@ function toggleCostMode() {
   document.getElementById("total-cost-type-wrap").classList.toggle("hidden", !isTotal);
   document.getElementById("cost-total").classList.toggle("hidden", !isTotal);
   document.getElementById("cost-itemized").classList.toggle("hidden", isTotal);
-  updateActiveConfigChips();
-}
-
-function clearPresetHighlight() {
-  document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
-}
-
-function applyStudyPreset(key) {
-  clearPresetHighlight();
-  const btnMap = {
-    parametric: "preset-parametric",
-    emp_700: "preset-emp-700",
-    emp_2800: "preset-emp-2800",
-    recent: "preset-recent",
-  };
-  if (btnMap[key]) document.getElementById(btnMap[key]).classList.add("active");
-
-  document.getElementById("farm-id").value = "Reference Farm CN-01";
-  document.getElementById("farm-location").value = "Camarines Norte";
-  document.getElementById("cost-mode").value = "total";
-  toggleCostMode();
-
-  if (key === "parametric") {
-    document.getElementById("farm-cycle").value = "Quarterly Harvest Cycle (90 Days)";
-    document.getElementById("yield-type").value = "fixed";
-    renderParamFields("yield", { value: 700 });
-    document.getElementById("price-type").value = "lognormal";
-    renderParamFields("price", { param_mode: "arithmetic", mean: 34.84, std: 13.55 });
-    document.getElementById("total-cost-type").value = "triangular";
-    renderTotalCostFields({ min: 16000, mode: 20000, max: 24000 });
-  } else if (key === "emp_700") {
-    document.getElementById("farm-cycle").value = "Quarterly Harvest Cycle (700 kg)";
-    document.getElementById("yield-type").value = "fixed";
-    renderParamFields("yield", { value: 700 });
-    document.getElementById("price-type").value = "empirical";
-    renderParamFields("price", { pool: "all" });
-    document.getElementById("total-cost-type").value = "fixed";
-    renderTotalCostFields({ value: 20000 });
-  } else if (key === "emp_2800") {
-    document.getElementById("farm-cycle").value = "Single Harvest Cycle (2,800 kg)";
-    document.getElementById("yield-type").value = "fixed";
-    renderParamFields("yield", { value: 2800 });
-    document.getElementById("price-type").value = "empirical";
-    renderParamFields("price", { pool: "all" });
-    document.getElementById("total-cost-type").value = "fixed";
-    renderTotalCostFields({ value: 20000 });
-  } else if (key === "recent") {
-    document.getElementById("farm-cycle").value = "Quarterly Harvest Cycle (90 Days)";
-    document.getElementById("yield-type").value = "fixed";
-    renderParamFields("yield", { value: 700 });
-    document.getElementById("price-type").value = "empirical";
-    renderParamFields("price", { pool: "recent_2021_2025" });
-    document.getElementById("total-cost-type").value = "triangular";
-    renderTotalCostFields({ min: 16000, mode: 20000, max: 24000 });
-  }
   updateActiveConfigChips();
 }
 
@@ -300,14 +245,18 @@ function onFarmLocationChange() {
 
   if (muniId) {
     selectedMuni = muniId;
+    const mapMuniSelect = document.getElementById("map-muni-select");
+    if (mapMuniSelect) mapMuniSelect.value = muniId;
     const muniName = sel.value.replace(/,\s*Camarines Norte$/i, "").trim();
     if (!farmInput.value.trim() || farmInput.value.startsWith("Reference Farm")) {
       farmInput.value = `Reference Farm — ${muniName}`;
     }
+    if (mapInstance && mapReady) selectMunicipality(muniId);
     if (document.getElementById("price-type").value === "empirical") {
       renderParamFields("price", { pool: `muni:${muniId}` });
     }
   } else {
+    clearMunicipalitySelection();
     if (!farmInput.value.trim() || farmInput.value.startsWith("Reference Farm")) {
       farmInput.value = "Reference Farm CN-01";
     }
@@ -321,10 +270,33 @@ function onFarmLocationChange() {
   updateActiveConfigChips();
 }
 
+function onMapMunicipalityChange(muniId) {
+  if (muniId) {
+    selectMunicipality(muniId);
+  } else {
+    clearMunicipalitySelection();
+  }
+}
+
+function clearMunicipalitySelection() {
+  selectedMuni = null;
+  muniReqSeq += 1; // Ignore any outstanding request for the previously selected town.
+  const mapMuniSelect = document.getElementById("map-muni-select");
+  if (mapMuniSelect) mapMuniSelect.value = "";
+  applyMapStates();
+
+  const title = document.getElementById("muni-title");
+  const body = document.getElementById("muni-body");
+  if (title) title.textContent = "No municipality selected";
+  if (body) body.textContent = "Choose a municipality to inspect its records, or keep the farm area set to Camarines Norte (Province-Wide).";
+  document.getElementById("muni-trend-wrap")?.classList.add("hidden");
+  document.getElementById("muni-transfer-box")?.classList.add("hidden");
+  document.getElementById("btn-muni-go-sim")?.classList.add("hidden");
+}
+
 function syncFormFromConfig(cfg) {
   if (!cfg) return;
-  clearPresetHighlight();
-  document.getElementById("farm-id").value = cfg.farm_id || "Reference Farm CN-01";
+    document.getElementById("farm-id").value = cfg.farm_id || "Reference Farm CN-01";
   _setSelectValueEnsuringOption("farm-location", cfg.location || "Camarines Norte");
   _setSelectValueEnsuringOption("farm-cycle", cfg.production_cycle || "Quarterly Harvest Cycle (90 Days)");
   if (cfg.n_iterations) document.getElementById("run-n").value = cfg.n_iterations;
@@ -466,7 +438,7 @@ async function runPriceDistributionFit() {
   const status = document.getElementById("fit-price-status");
   const box = document.getElementById("fit-price-box");
   btn.disabled = true;
-  status.textContent = "Testing candidate distributions (bootstrap KS)...";
+  status.textContent = "Testing four candidate distributions with 2,000 bootstrap samples each. This diagnostic may take a little while; the rest of the simulator remains available.";
 
   const poolEl = document.getElementById("price-pool");
   const poolKey = poolEl && poolEl.value !== "custom" ? poolEl.value : "all";
@@ -507,13 +479,11 @@ async function runPriceDistributionFit() {
 }
 
 function applyFittedLognormal(meanVal, stdVal) {
-  clearPresetHighlight();
   document.getElementById("price-type").value = "lognormal";
   renderParamFields("price", { param_mode: "arithmetic", mean: meanVal, std: stdVal });
 }
 
 function applyEmpiricalPool(poolKey) {
-  clearPresetHighlight();
   document.getElementById("price-type").value = "empirical";
   renderParamFields("price", { pool: poolKey });
 }
@@ -825,7 +795,7 @@ async function initMapIfNeeded() {
     });
 
     await refreshMapData();
-    await selectMunicipality(selectedMuni);
+    if (selectedMuni) await selectMunicipality(selectedMuni);
     mapInstance.resize();
   });
 }
@@ -1256,7 +1226,8 @@ async function bootstrap() {
   syncFormFromConfig(st.config);
 
   const muniSel = document.getElementById("map-muni-select");
-  muniSel.innerHTML = st.municipalities.map((m) => `<option value="${m.muni_id}">${m.name}</option>`).join("");
+  muniSel.innerHTML = '<option value="">Select a municipality</option>' +
+    st.municipalities.map((m) => `<option value="${m.muni_id}">${m.name}</option>`).join("");
   muniSel.value = selectedMuni;
 
   const yrSel = document.getElementById("map-year");
