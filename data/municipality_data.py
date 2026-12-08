@@ -114,6 +114,15 @@ def normalize_municipality_id(raw_value: Any) -> Optional[str]:
     slug = re.sub(r"[^a-z0-9]+", "_", cleaned).strip("_")
     return _ALIASES.get(slug)
 
+def normalize_location_key(raw_value: Any) -> Optional[str]:
+    """Normalize any imported place label, retaining support for non-Camarines Norte locations."""
+    if raw_value is None or pd.isna(raw_value):
+        return None
+    text = re.sub(r"\s+", " ", str(raw_value)).strip()
+    if not text:
+        return None
+    return normalize_municipality_id(text) or re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_") or None
+
 @lru_cache(maxsize=1)
 def load_camarines_norte_geojson() -> Dict[str, Any]:
     """Load the authentic Camarines Norte 12-municipality GeoJSON FeatureCollection once."""
@@ -177,12 +186,12 @@ def extract_municipality_records(
     muni_col: str,
     muni_id: str,
 ) -> pd.DataFrame:
-    """Filter a DataFrame strictly to rows matching the canonical `muni_id` (caches normalized index)."""
+    """Filter a DataFrame to one normalized imported location (caches its normalized index)."""
     if df is None or df.empty or muni_col not in df.columns:
         return pd.DataFrame()
     cache_col = f"__norm_{muni_col}"
     if cache_col not in df.columns:
-        df[cache_col] = df[muni_col].map(normalize_municipality_id)
+        df[cache_col] = df[muni_col].map(normalize_location_key)
     return df.loc[df[cache_col] == muni_id]
 
 def get_municipality_summary(
@@ -191,12 +200,12 @@ def get_municipality_summary(
     sim_results_by_muni: Optional[Dict[str, SimulationResult]] = None,
     year_filter: Optional[int] = None,
 ) -> MunicipalitySummary:
-    """Compute actual descriptive statistics for a single municipality from uploaded/entered records.
+    """Compute descriptive statistics for one location from uploaded/entered records.
 
     Parameters
     ----------
     muni_id : str
-        Canonical municipality identifier (e.g. 'basud', 'daet').
+        Canonical or normalized location identifier (e.g. 'daet', 'naga_camarines_sur').
     muni_tables : dict, optional
         Dictionary of municipality-tagged tables stored in session state.
         Format:
@@ -208,10 +217,19 @@ def get_municipality_summary(
     sim_results_by_muni : dict, optional
         Municipality-specific SimulationResults keyed by canonical `muni_id`.
     """
-    cid = normalize_municipality_id(muni_id) or muni_id
-    meta = MUNICIPALITY_REGISTRY.get(cid, {"name": cid.title(), "psgc": ""})
+    cid = normalize_location_key(muni_id) or str(muni_id)
+    meta = MUNICIPALITY_REGISTRY.get(cid, {"name": str(muni_id).replace("_", " ").title(), "psgc": ""})
     muni_tables = muni_tables or {}
     sim_results_by_muni = sim_results_by_muni or {}
+
+    for table in muni_tables.values():
+        mcol = table.get("muni_col")
+        df = table.get("df")
+        if mcol and isinstance(df, pd.DataFrame) and mcol in df.columns:
+            matches = df.loc[df[mcol].map(normalize_location_key) == cid, mcol].dropna()
+            if not matches.empty:
+                meta = {"name": str(matches.iloc[0]).strip(), "psgc": ""}
+                break
 
     price_stats: Optional[VariableStats] = None
     yield_stats: Optional[VariableStats] = None
@@ -565,12 +583,12 @@ def apply_municipality_data_to_config(
     summary: MunicipalitySummary,
     config: SimulationConfig,
 ) -> Tuple[SimulationConfig, List[str]]:
-    """Transfer ONLY available municipality variables to `config` without running the simulation.
+    """Transfer only variables available for the selected imported location to config.
 
     Returns (updated_config, list_of_populated_fields).
     """
     populated: List[str] = []
-    config.farm.location = f"{summary.name}, Camarines Norte"
+    config.farm.location = summary.name
     config.farm.farm_id = f"Reference Farm — {summary.name}"
 
     if summary.yield_kg is not None:
@@ -705,10 +723,10 @@ def get_price_pool(
         is_sv21 = df[muni_col].map(normalize_municipality_id).eq("san_vicente") & yrs.eq(2021)
         df = df[~is_sv21]
         label = "Excluding San Vicente 2021 Outlier"
-    elif key.startswith("muni:") and muni_col in df.columns:
-        m_id = normalize_municipality_id(key.split(":", 1)[1]) or key.split(":", 1)[1]
+    elif key.startswith(("muni:", "location:")) and muni_col in df.columns:
+        m_id = normalize_location_key(key.split(":", 1)[1]) or key.split(":", 1)[1]
         df = extract_municipality_records(df, muni_col, m_id)
-        m_name = MUNICIPALITY_REGISTRY.get(m_id, {}).get("name", m_id.title())
+        m_name = MUNICIPALITY_REGISTRY.get(m_id, {}).get("name", str(key.split(":", 1)[1]).replace("_", " ").title())
         label = f"{m_name} Observed Prices"
 
     arr = df[val_col].to_numpy(dtype=float)

@@ -58,6 +58,7 @@ from data.municipality_data import (
     load_camarines_norte_geojson,
     load_default_municipal_price_table,
     normalize_municipality_id,
+    normalize_location_key,
 )
 from exports.csv_exporter import export_raw_csv, export_statistics_csv
 from exports.excel_exporter import export_simulation_excel
@@ -550,7 +551,12 @@ def _get_cached_chart_payload(res: SimulationResult) -> Dict[str, Any]:
     return payload
 
 async def index(_: Request) -> Response:
-    return FileResponse(WEB_DIR / "index.html")
+    # The UI changes during development; prevent browsers or proxies from
+    # reusing an older HTML document that points at stale frontend assets.
+    return FileResponse(
+        WEB_DIR / "index.html",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
 
 async def api_state(_: Request) -> JSONResponse:
     years: List[int] = []
@@ -578,11 +584,29 @@ async def api_state(_: Request) -> JSONResponse:
                     {"muni_id": k, "name": v["name"], "psgc": v["psgc"]}
                     for k, v in MUNICIPALITY_REGISTRY.items()
                 ],
+                "locations": _available_locations(),
                 "has_simulation": STATE.sim_result is not None,
                 "simulation": _sim_response_payload(STATE.sim_result) if STATE.sim_result else None,
             }
         )
     )
+
+def _available_locations() -> List[Dict[str, Any]]:
+    """List Camarines Norte map locations and any other places in imported tables."""
+    found: Dict[str, Dict[str, Any]] = {
+        key: {"location_id": key, "name": value["name"], "on_boundary_map": True}
+        for key, value in MUNICIPALITY_REGISTRY.items()
+    }
+    for table in STATE.muni_tables.values():
+        df, col = table.get("df"), table.get("muni_col")
+        if not isinstance(df, pd.DataFrame) or not col or col not in df.columns:
+            continue
+        for raw in df[col].dropna().astype(str):
+            name = raw.strip()
+            key = normalize_location_key(name)
+            if key and key not in found:
+                found[key] = {"location_id": key, "name": name, "on_boundary_map": False}
+    return sorted(found.values(), key=lambda item: (not item["on_boundary_map"], item["name"].casefold()))
 
 async def api_simulate(request: Request) -> JSONResponse:
     try:
@@ -606,7 +630,7 @@ async def api_simulate(request: Request) -> JSONResponse:
             STATE.corr_df = None
             STATE.convergence = None
 
-        m_id = normalize_municipality_id(cfg.farm.location)
+        m_id = normalize_location_key(cfg.farm.location)
         if m_id:
             STATE.sim_results_by_muni[m_id] = res
 
@@ -808,7 +832,7 @@ async def api_map_municipality(request: Request) -> JSONResponse:
     muni_id = request.path_params["muni_id"]
     yr_raw = request.query_params.get("year", "")
     year_filter = int(yr_raw) if yr_raw.isdigit() else None
-    STATE.selected_muni = normalize_municipality_id(muni_id) or muni_id
+    STATE.selected_muni = normalize_location_key(muni_id) or muni_id
 
     s = get_municipality_summary(
         STATE.selected_muni,
@@ -828,6 +852,7 @@ async def api_map_municipality(request: Request) -> JSONResponse:
             {
                 "muni_id": s.muni_id,
                 "name": s.name,
+                "on_boundary_map": s.muni_id in MUNICIPALITY_REGISTRY,
                 "psgc": s.psgc,
                 "has_any_data": s.has_any_data,
                 "total_records": s.total_records,
@@ -1008,7 +1033,7 @@ async def api_import_preview(request: Request) -> JSONResponse:
             ycol = col_map.get("year")
             if mcol and mcol in cdf.columns:
                 cdf["_muni_name"] = cdf[mcol].map(
-                    lambda v: MUNICIPALITY_REGISTRY.get(normalize_municipality_id(v) or "", {}).get("name", str(v))
+                    lambda v: MUNICIPALITY_REGISTRY.get(normalize_location_key(v) or "", {}).get("name", str(v).strip())
                 )
             if ycol and ycol in cdf.columns:
                 yrs = pd.to_numeric(cdf[ycol], errors="coerce").dropna().astype(int)
@@ -1041,9 +1066,13 @@ async def api_import_preview(request: Request) -> JSONResponse:
             if mcol and mcol in df.columns and primary_num_key:
                 pcol = col_map[primary_num_key]
                 raw_m = df.copy()
-                raw_m["_mid"] = raw_m[mcol].map(normalize_municipality_id)
+                raw_m["_mid"] = raw_m[mcol].map(normalize_location_key)
                 raw_m["_val"] = pd.to_numeric(raw_m[pcol], errors="coerce")
-                for mid, meta in MUNICIPALITY_REGISTRY.items():
+                labels: Dict[str, str] = {}
+                for raw_value, mid in zip(raw_m[mcol], raw_m["_mid"]):
+                    if mid and mid not in labels:
+                        labels[mid] = MUNICIPALITY_REGISTRY.get(mid, {}).get("name", str(raw_value).strip())
+                for mid, label in labels.items():
                     sub_raw = raw_m[raw_m["_mid"] == mid]
                     if sub_raw.empty:
                         continue
@@ -1055,7 +1084,7 @@ async def api_import_preview(request: Request) -> JSONResponse:
                     blank_cnt = int(len(sub_raw) - len(valid_vals))
                     muni_summary.append(
                         {
-                            "municipality": meta["name"],
+                            "municipality": label,
                             "valid_count": int(len(valid_vals)),
                             "missing_count": blank_cnt,
                             "mean": float(valid_vals.mean()) if len(valid_vals) > 0 else None,
@@ -1119,7 +1148,7 @@ async def api_import_commit(request: Request) -> JSONResponse:
         meta = DatasetMetadata(
             dataset_name=str(meta_raw.get("dataset_name") or filename.rsplit(".", 1)[0]),
             source=str(meta_raw.get("source") or "User Upload"),
-            geographic_coverage=str(meta_raw.get("geographic_coverage") or "Camarines Norte"),
+            geographic_coverage=str(meta_raw.get("geographic_coverage") or "Imported locations"),
             observation_period=str(meta_raw.get("observation_period") or "Not specified"),
             measurement_units=str(meta_raw.get("measurement_units") or "PHP/kg"),
             notes=str(meta_raw.get("notes") or ""),
@@ -1144,6 +1173,7 @@ async def api_import_commit(request: Request) -> JSONResponse:
         pool_counts = {pk: int(get_price_pool(STATE.muni_tables, pk)[0].size) for pk in ("all", "recent_2021_2025", "pre_2025", "excl_sv_2021")}
         return JSONResponse(_clean_json({
             "record": rec,
+            "locations": _available_locations(),
             "available_years": years,
             "price_pool_counts": pool_counts,
             "has_yield_data": "yield" in STATE.muni_tables,
@@ -1178,4 +1208,8 @@ app = Starlette(
 
 if __name__ == "__main__":
     import os
-    uvicorn.run(app, host="127.0.0.1", port=int(os.environ.get("PORT", "3000")), log_level="info")
+    port = int(os.environ.get("PORT", "3000"))
+    print(f"Serving Copra simulator from: {ROOT_DIR}", flush=True)
+    print(f"Frontend files: {WEB_DIR}", flush=True)
+    print(f"Open http://127.0.0.1:{port} (Ctrl+F5 to refresh cached pages)", flush=True)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="info")

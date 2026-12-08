@@ -4,11 +4,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Copra Income Risk Simulator — Camarines Norte</title>
+  <title>Copra Income Risk Simulator</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261208-no-presets" />
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
@@ -105,12 +105,12 @@
 
     <section id="page-inputs" class="page">
       <div class="page-head">
-        <h1>Inputs &amp; Camarines Norte Map</h1>
-        <p>Configure your farm inputs or load observed prices from the 3D provincial map.</p>
+        <h1>Farm Inputs &amp; Location Data</h1>
+        <p>Configure farm inputs or load observed data for locations in the imported dataset.</p>
       </div>
       <div class="subtabs" id="inputs-subtabs">
         <button class="subtab-btn active" data-sub="params">Farm &amp; Price Inputs</button>
-        <button class="subtab-btn" data-sub="map">Camarines Norte 3D Map</button>
+        <button class="subtab-btn" data-sub="map">Location Map &amp; Data</button>
         <button class="subtab-btn" data-sub="import">Import Excel / CSV</button>
       </div>
 
@@ -212,7 +212,7 @@
             <div class="field"><label for="farm-id">Farm Name</label><input id="farm-id" type="text"
                 value="Reference Farm CN-01" /></div>
             <div class="field">
-              <label for="farm-location">Municipality / Province</label>
+              <label for="farm-location">Farm Location</label>
               <select id="farm-location" onchange="onFarmLocationChange()">
                 <option value="Camarines Norte" selected>Camarines Norte (Province-Wide)</option>
               </select>
@@ -251,7 +251,7 @@
             </select>
           </div>
           <div class="field">
-            <label for="map-muni-select">Municipality</label>
+            <label for="map-muni-select">Imported Location</label>
             <select id="map-muni-select" onchange="onMapMunicipalityChange(this.value)"></select>
           </div>
         </div>
@@ -272,7 +272,7 @@
               <div id="muni-badges" class="muni-badges"></div>
             </div>
             <div style="border-bottom:1px solid var(--border);margin:0.45rem 0 0.7rem;"></div>
-            <div id="muni-body" class="muted">Click any municipality on the 3D map to inspect its price records.</div>
+            <div id="muni-body" class="muted">Choose a location to inspect uploaded agricultural records.</div>
             <div id="muni-trend-wrap" class="chart-box hidden" style="margin-top:0.6rem;">
               <div id="chart-muni-trend"></div>
             </div>
@@ -293,8 +293,8 @@
       <div id="inputs-import" class="hidden">
         <div class="panel">
           <h2>1. Choose Excel or CSV File</h2>
-          <p class="field-help">Upload local copra price, yield, cost, or observed net-income records (supports .xlsx,
-            .xls, .csv, and Municipality × Year tables).</p>
+          <p class="field-help">Upload copra price, yield, cost, or observed net-income records for any location. Use a unique
+            Location value (for example, “Town, Province”) when names repeat. Supports .xlsx, .xls, .csv, and wide year tables.</p>
           <div class="row-inline" style="margin-bottom:0.4rem;">
             <div class="field">
               <label for="imp-file">File</label>
@@ -319,7 +319,7 @@
               style="margin:0.7rem 0; padding:0.75rem; background:#FAF6EC; border:1px solid var(--border); border-radius:3px;">
               <div class="sub-heading" style="margin-bottom:0.5rem;">Match Columns to Continue</div>
               <div class="grid-3">
-                <div class="field"><label for="imp-col-muni">Municipality</label><select id="imp-col-muni"
+                <div class="field"><label for="imp-col-muni">Location (Municipality / Province)</label><select id="imp-col-muni"
                     onchange="previewImportedFile(true)"></select></div>
                 <div class="field"><label for="imp-col-year">Year / Period</label><select id="imp-col-year"
                     onchange="previewImportedFile(true)"></select></div>
@@ -565,8 +565,8 @@
     </div>
   </div>
 
-  <script src="/static/charts.js"></script>
-  <script src="/static/app.js"></script>
+  <script src="/static/charts.js?v=20261208-no-presets"></script>
+  <script src="/static/app.js?v=20261208-no-presets"></script>
 </body>
 
 </html>

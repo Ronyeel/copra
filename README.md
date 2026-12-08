@@ -204,6 +204,7 @@ flowchart LR
    - Click **Use Municipality Data** to load that municipality's observed prices into your simulation setup, then click **Run Simulation Now**.
 5. **Upload Your Own Data (`Inputs & Map` → `Import Excel / CSV`):**
    - Select an `.xlsx`, `.xls`, or `.csv` file. Wide `Municipality × Year` tables are automatically reshaped into row format.
+   - Location values from uploaded records populate the farm-location and imported-location selectors. Use a unique label such as `Town, Province` if place names repeat. Imported locations outside Camarines Norte remain usable for input summaries and simulations; the bundled boundary map and choropleth currently cover Camarines Norte only and require matching GeoJSON to map other areas.
    - Review the preview table, verify column matching (including optional **Observed Net Income** if you want empirical validation), and click **Import Valid Records**.
 6. **Explore Deeper Analysis (`Analysis` tab):**
    - **Risk & Inputs:** Inspect the cumulative probability curve (`Chance of Earning Up To Any Amount`), percentile bar chart, and input histograms.

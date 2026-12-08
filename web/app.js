@@ -11,12 +11,16 @@ const COLORS = {
 
 const fmtPHP = CopraCharts.fmtPHP;
 const fmtPct = CopraCharts.fmtPct;
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[ch]));
 
 let latestSim = null;
 let renderedViewState = { simId: null, views: new Set() };
 let analysisRanForSim = { simId: null, tabs: new Set() };
 let currentPage = "simulation";
 let currentAnalysisTab = "risk";
+let availableLocations = [];
 
 let pricePoolCounts = { all: 117, recent_2021_2025: 58, pre_2025: 107, excl_sv_2021: 116 };
 let customEmpiricalData = { yield: null, price: null, total_cost: null };
@@ -167,6 +171,9 @@ function _poolOptionsHTML(selectedPool = "all") {
   } else if (selectedPool === "custom" && customEmpiricalData.price) {
     opts.unshift({ v: "custom", lbl: `Transferred Records (n=${customEmpiricalData.price.length})` });
   }
+  availableLocations.filter((loc) => !loc.on_boundary_map).forEach((loc) => {
+    opts.push({ v: `location:${loc.location_id}`, lbl: `${escapeHtml(loc.name)} Imported Records` });
+  });
   return opts
     .map((o) => `<option value="${o.v}" ${o.v === selectedPool ? "selected" : ""}>${o.lbl}</option>`)
     .join("");
@@ -240,20 +247,23 @@ function _setSelectValueEnsuringOption(selectId, val) {
 function onFarmLocationChange() {
   const sel = document.getElementById("farm-location");
   const opt = sel.options[sel.selectedIndex];
-  const muniId = opt ? opt.dataset.muniId || "" : "";
+  const locationId = opt ? opt.dataset.locationId || opt.dataset.muniId || "" : "";
   const farmInput = document.getElementById("farm-id");
 
-  if (muniId) {
-    selectedMuni = muniId;
+  if (locationId) {
+    selectedMuni = locationId;
     const mapMuniSelect = document.getElementById("map-muni-select");
-    if (mapMuniSelect) mapMuniSelect.value = muniId;
-    const muniName = sel.value.replace(/,\s*Camarines Norte$/i, "").trim();
+    if (mapMuniSelect) mapMuniSelect.value = locationId;
+    const muniName = opt.textContent.replace(/,\s*Camarines Norte$/i, "").trim();
     if (!farmInput.value.trim() || farmInput.value.startsWith("Reference Farm")) {
       farmInput.value = `Reference Farm — ${muniName}`;
     }
-    if (mapInstance && mapReady) selectMunicipality(muniId);
+    if (mapInstance && mapReady) selectMunicipality(locationId);
     if (document.getElementById("price-type").value === "empirical") {
-      renderParamFields("price", { pool: `muni:${muniId}` });
+      const pool = opt.dataset.locationId && !opt.dataset.muniId
+        ? `location:${locationId}`
+        : `muni:${locationId}`;
+      renderParamFields("price", { pool });
     }
   } else {
     clearMunicipalitySelection();
@@ -262,7 +272,7 @@ function onFarmLocationChange() {
     }
     if (document.getElementById("price-type").value === "empirical") {
       const poolEl = document.getElementById("price-pool");
-      if (poolEl && poolEl.value.startsWith("muni:")) {
+      if (poolEl && (poolEl.value.startsWith("muni:") || poolEl.value.startsWith("location:"))) {
         renderParamFields("price", { pool: "all" });
       }
     }
@@ -894,17 +904,21 @@ async function selectMunicipality(muniId) {
   document.getElementById("btn-muni-go-sim").classList.add("hidden");
 
   if (!d.has_any_data) {
-    document.getElementById("muni-body").innerHTML = `<div class="notice">No data available for ${d.name}${year ? ` (${year})` : ""}.</div>`;
+    const mapNote = d.on_boundary_map ? "" : " This location has no boundary in the Camarines Norte map.";
+    document.getElementById("muni-body").innerHTML = `<div class="notice">No imported data available for ${escapeHtml(d.name)}${year ? ` (${year})` : ""}.${mapNote}</div>`;
     document.getElementById("muni-trend-wrap").classList.add("hidden");
     document.getElementById("muni-transfer-box").classList.add("hidden");
     return;
   }
 
   let html = "";
+  if (!d.on_boundary_map) {
+    html += '<div class="notice" style="margin-bottom:0.6rem;">Imported location data shown below. Boundary shading is available for Camarines Norte only; add matching GeoJSON boundary data to map other locations.</div>';
+  }
   if (d.price) {
     const ps = (latestMapData && latestMapData.provincial_stats) || {};
     let subAvg = `Median: ₱${d.price.median.toFixed(2)}`;
-    if (ps.mean !== null && ps.mean !== undefined && (ps.unit || "").includes("PHP")) {
+    if (d.on_boundary_map && ps.mean !== null && ps.mean !== undefined && (ps.unit || "").includes("PHP")) {
       const diff = d.price.mean - ps.mean;
       const sign = diff >= 0 ? "+" : "−";
       subAvg += ` · ${sign}₱${Math.abs(diff).toFixed(2)} vs. prov. avg`;
@@ -951,7 +965,7 @@ async function useMunicipalityForSim() {
     return;
   }
   syncFormFromConfig(d.config);
-  document.getElementById("muni-transfer-msg").innerHTML = `<span style="color:var(--green);font-weight:600;">Loaded ${d.municipality} (${d.populated.join(", ")}) into Simulation Inputs.</span>`;
+  document.getElementById("muni-transfer-msg").innerHTML = `<span style="color:var(--green);font-weight:600;">Loaded ${escapeHtml(d.municipality)} (${d.populated.map(escapeHtml).join(", ")}) into Simulation Inputs.</span>`;
   document.getElementById("btn-muni-go-sim").classList.remove("hidden");
 }
 
@@ -992,7 +1006,7 @@ function _fmtPreviewCell(key, val) {
     return fmtPHP(Number(val), 2);
   }
   if (key === "yield") return `${Number(val).toLocaleString()} kg`;
-  return String(val);
+  return escapeHtml(val);
 }
 
 function renderValidPreviewTable() {
@@ -1007,11 +1021,11 @@ function renderValidPreviewTable() {
   if (importPreviewMode === "summary" && !hasMuniSummary) importPreviewMode = "records";
 
   if (importPreviewMode === "summary" && hasMuniSummary) {
-    countEl.textContent = `${d.muni_summary.length} Camarines Norte municipalities`;
+    countEl.textContent = `${d.muni_summary.length} imported locations`;
     const isMoney = ["price", "total_cost", "farm_income"].includes(d.muni_summary[0].metric_key);
     const fmtM = (v) => v === null || v === undefined ? "—" : isMoney ? fmtPHP(v, 2) : `${Number(v).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
-    tblEl.innerHTML = `<table><thead><tr><th>Municipality</th><th>Valid Records</th><th>Blank / Skipped</th><th>Average</th><th>Range (Min – Max)</th></tr></thead><tbody>${d.muni_summary
-      .map((m) => `<tr><td><strong>${m.municipality}</strong></td><td>${m.valid_count}</td><td>${m.missing_count > 0 ? `<span style="color:var(--red);">${m.missing_count}</span>` : "0"}</td><td>${fmtM(m.mean)}</td><td>${fmtM(m.min)} – ${fmtM(m.max)}</td></tr>`)
+    tblEl.innerHTML = `<table><thead><tr><th>Location</th><th>Valid Records</th><th>Blank / Skipped</th><th>Average</th><th>Range (Min – Max)</th></tr></thead><tbody>${d.muni_summary
+      .map((m) => `<tr><td><strong>${escapeHtml(m.municipality)}</strong></td><td>${m.valid_count}</td><td>${m.missing_count > 0 ? `<span style="color:var(--red);">${m.missing_count}</span>` : "0"}</td><td>${fmtM(m.mean)}</td><td>${fmtM(m.min)} – ${fmtM(m.max)}</td></tr>`)
       .join("")}</tbody></table>`;
     return;
   }
@@ -1046,9 +1060,17 @@ function renderValidPreviewTable() {
 
 function _fillColSelect(elId, cols, selected) {
   const sel = document.getElementById(elId);
-  sel.innerHTML = ['<option value="">(Not in file)</option>']
-    .concat(cols.map((c) => `<option value="${c}">${c}</option>`))
-    .join("");
+  sel.replaceChildren();
+  const blank = document.createElement("option");
+  blank.value = "";
+  blank.textContent = "(Not in file)";
+  sel.appendChild(blank);
+  cols.forEach((col) => {
+    const option = document.createElement("option");
+    option.value = col;
+    option.textContent = col;
+    sel.appendChild(option);
+  });
   sel.value = selected || "";
 }
 
@@ -1135,7 +1157,7 @@ async function previewImportedFile(useCurrentMapping = false) {
   if (v.is_valid) {
     banner.className = "notice ok";
     const skipTxt = v.rejected_rows > 0 ? ` (${v.rejected_rows.toLocaleString()} blank/skipped)` : "";
-    const muniTxt = v.matched_municipalities.length > 0 ? ` across ${v.matched_municipalities.length} municipalities` : "";
+    const muniTxt = v.matched_municipalities.length > 0 ? ` across ${v.matched_municipalities.length} locations` : "";
     banner.innerHTML = `<strong>${v.valid_rows.toLocaleString()} valid records ready to import</strong>${muniTxt}${skipTxt}.`;
   } else {
     banner.className = "notice err";
@@ -1191,6 +1213,7 @@ async function commitImportedFile() {
     return;
   }
   const rec = d.record;
+  if (d.locations) updateLocationOptions(d.locations);
   if (d.price_pool_counts) pricePoolCounts = d.price_pool_counts;
   hasYieldData = Boolean(d.has_yield_data);
   hasCostData = Boolean(d.has_cost_data);
@@ -1210,6 +1233,46 @@ async function commitImportedFile() {
   if (mapInstance && mapReady) await refreshMapData();
 }
 
+function updateLocationOptions(locations) {
+  availableLocations = Array.isArray(locations) ? locations : [];
+  const farmSel = document.getElementById("farm-location");
+  const mapSel = document.getElementById("map-muni-select");
+  const farmCurrent = farmSel.value;
+  const mapCurrent = mapSel.value;
+  farmSel.replaceChildren();
+  mapSel.replaceChildren();
+
+  const province = document.createElement("option");
+  province.value = "Camarines Norte";
+  province.textContent = "Camarines Norte (Province-Wide)";
+  farmSel.appendChild(province);
+  const mapPrompt = document.createElement("option");
+  mapPrompt.value = "";
+  mapPrompt.textContent = "Select an imported location";
+  mapSel.appendChild(mapPrompt);
+
+  const cnGroup = document.createElement("optgroup");
+  cnGroup.label = "Camarines Norte (map boundaries available)";
+  const externalGroup = document.createElement("optgroup");
+  externalGroup.label = "Other imported locations (data summary; no boundary map)";
+  availableLocations.forEach((loc) => {
+    const farmOption = document.createElement("option");
+    farmOption.value = loc.on_boundary_map ? `${loc.name}, Camarines Norte` : loc.name;
+    farmOption.textContent = loc.on_boundary_map ? `${loc.name}, Camarines Norte` : loc.name;
+    farmOption.dataset.locationId = loc.location_id;
+    if (loc.on_boundary_map) farmOption.dataset.muniId = loc.location_id;
+    farmSel.appendChild(farmOption);
+
+    const mapOption = document.createElement("option");
+    mapOption.value = loc.location_id;
+    mapOption.textContent = loc.name;
+    (loc.on_boundary_map ? cnGroup : externalGroup).appendChild(mapOption);
+  });
+  mapSel.append(cnGroup, externalGroup);
+  if ([...farmSel.options].some((o) => o.value === farmCurrent)) farmSel.value = farmCurrent;
+  if ([...mapSel.options].some((o) => o.value === mapCurrent)) mapSel.value = mapCurrent;
+}
+
 async function bootstrap() {
   const r = await fetch("/api/state");
   const st = await r.json();
@@ -1219,15 +1282,11 @@ async function bootstrap() {
   hasCostData = Boolean(st.has_cost_data);
   updateMapModeOptions();
 
-  const locSel = document.getElementById("farm-location");
-  locSel.innerHTML = '<option value="Camarines Norte">Camarines Norte (Province-Wide)</option>' +
-    st.municipalities.map((m) => `<option value="${m.name}, Camarines Norte" data-muni-id="${m.muni_id}">${m.name}, Camarines Norte</option>`).join("");
+  updateLocationOptions(st.locations || st.municipalities.map((m) => ({ ...m, location_id: m.muni_id, on_boundary_map: true })));
 
   syncFormFromConfig(st.config);
 
   const muniSel = document.getElementById("map-muni-select");
-  muniSel.innerHTML = '<option value="">Select a municipality</option>' +
-    st.municipalities.map((m) => `<option value="${m.muni_id}">${m.name}</option>`).join("");
   muniSel.value = selectedMuni;
 
   const yrSel = document.getElementById("map-year");
